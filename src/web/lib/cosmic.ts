@@ -107,8 +107,8 @@ export async function renderShareCard(svg: SVGSVGElement, id: CosmicIdentity, fo
     ctx.restore();
 
     try { await document.fonts?.ready; } catch { /* fonts API unavailable */ }
-    const serif = "'Instrument Serif', Georgia, serif";
-    const sans = "'Hanken Grotesk', system-ui, sans-serif";
+    const serif = "'Tiro Devanagari Hindi', Georgia, serif";
+    const sans = "'Mukta', system-ui, sans-serif";
     ctx.textAlign = 'center';
     let y = format === 'story' ? 1230 : 700;
     ctx.fillStyle = accent;

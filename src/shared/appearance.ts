@@ -31,8 +31,8 @@ export const CORNERS = [
 
 /** The surfaces accent text and accent fills sit on, per scheme (mirrors app.css). */
 export const SURFACES: Record<Scheme, string[]> = {
-  dark: ['#0a0c12', '#0f121a', '#161a25', '#212635'],
-  light: ['#f6f1e8', '#fbf8f2', '#f0e9dc', '#e6ddcc'],
+  dark: ['#0f1230', '#151939', '#1c2048', '#252a5a'],
+  light: ['#eceef6', '#f8f9fd', '#e2e5f1', '#d5d9ea'],
 };
 
 export type Appearance = { accent: string; textSize: string; corners: string; world: Universe };

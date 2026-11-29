@@ -76,5 +76,9 @@ export function Icon({ name, size = 20, className, ...rest }: { name: IconName; 
 /** Brand mark: concentric orbits with a single star. */
 /** Brand symbol from the Ink & Ember package (public/visual/brand); decorative next to the live wordmark. */
 export function Logo({ size = 32 }: { size?: number }) {
-  return <img src="/visual/brand/nakshatra-symbol.svg" width={size} height={size} alt="" aria-hidden="true" className="shrink-0" />;
+  // The bone mark disappears on the light scheme; the ink version is the same drawing for light backgrounds.
+  return (<>
+    <img src="/visual/brand/nakshatra-symbol.svg" width={size} height={size} alt="" aria-hidden="true" className="hidden shrink-0 dark:block" />
+    <img src="/visual/brand/nakshatra-symbol-ink.svg" width={size} height={size} alt="" aria-hidden="true" className="shrink-0 dark:hidden" />
+  </>);
 }

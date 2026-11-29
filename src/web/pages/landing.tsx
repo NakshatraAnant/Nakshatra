@@ -6,23 +6,19 @@ import { PublicShell } from '../components/layout/AppShell';
 import { ButtonLink } from '../components/ui/primitives';
 import { Icon } from '../components/ui/icons';
 import { CosmicSigil } from '../components/CosmicSigil';
-import { ArchetypeArt, Art, ResponsiveArt } from '../components/visual';
+import { ArchetypeArt, Art } from '../components/visual';
 import { publicEvent, type CosmicIdentity } from '../lib/cosmic';
 import { BRAND, archetypeArt, gameArt } from '../lib/visual';
-import { PERSONA_ARCHETYPES, PERSONA_BY_KEY } from '../../shared/personality';
+import { PERSONA_ARCHETYPES } from '../../shared/personality';
 import { GAMES } from '../../shared/play/engine';
-import { IdentityCard } from './studio';
 import { CinematicIntro } from '../components/CinematicIntro';
 import { introSeen, shouldPlayIntro } from '../lib/intro';
 import { prefersReducedMotion, useMe } from '../lib/session';
 
 /**
- * Landing (Ink & Ember): brand hero environment with the promise and one ember CTA,
- * a real sample identity card, the 24 archetype sigils, then the four pillars with
- * their package artwork. Astrology stays an optional path. All copy is live text.
+ * Landing: the promise and one ember action beside the 24 archetypes drawn as a constellation, then the archetypes by
+ * name, the four pillars, the games, and astrology as an optional path. All copy is live text.
  */
-const SAMPLE = PERSONA_BY_KEY.midnight_philosopher;
-
 function CosmicSample() {
   const q = useQuery({ queryKey: ['discover-sample'], queryFn: () => get<{ label: string; identity: CosmicIdentity }>('discover/sample'), staleTime: Infinity });
   const id = q.data?.identity;
@@ -34,18 +30,71 @@ function CosmicSample() {
   );
 }
 
-function PillarCard({ eyebrow, title, body, art, position }: { eyebrow: string; title: string; body: string; art: string; position: string }) {
+function Pillar({ title, body, art, position }: { title: string; body: string; art: string; position: string }) {
   return (
-    <article className="card overflow-hidden">
-      <div className="relative aspect-[16/9] bg-surface-2">
+    <article className="grid grid-cols-[112px_1fr] gap-5 sm:grid-cols-[160px_1fr]">
+      <div className="relative aspect-square overflow-hidden rounded-[var(--radius-lg)] bg-surface-2">
         <Art src={art} className="absolute inset-0 h-full w-full object-cover" position={position} />
       </div>
-      <div className="p-5">
-        <p className="eyebrow">{eyebrow}</p>
-        <h3 className="mt-2 font-display text-[28px] leading-tight">{title}</h3>
-        <p className="mt-2 text-[15px] leading-relaxed text-fg-2 text-pretty">{body}</p>
+      <div>
+        <h3 className="font-display text-[28px] leading-tight">{title}</h3>
+        <p className="mt-2 text-[16px] leading-relaxed text-fg-2">{body}</p>
       </div>
     </article>
+  );
+}
+
+/**
+ * The 24 archetypes as one constellation: each sigil is a star, joined to its neighbours by the shortest lines that
+ * connect them all (a minimum spanning tree, so the shape is fixed and never crosses itself much). Positions are
+ * hand-placed in a 600×560 field. Lines draw in once, then the stars appear along them.
+ */
+const SKY_POINTS: [number, number][] = [
+  [72, 138], [168, 84], [262, 122], [352, 58], [446, 104], [540, 76],
+  [118, 246], [214, 206], [306, 182], [398, 226], [494, 192], [556, 282],
+  [58, 352], [170, 330], [262, 286], [352, 318], [452, 300], [526, 382],
+  [104, 456], [214, 428], [304, 488], [392, 414], [482, 470], [560, 512],
+];
+
+function skyEdges(points: [number, number][]): [number, number][] {
+  const inTree = new Set([0]);
+  const edges: [number, number][] = [];
+  const d = (a: number, b: number) => Math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]);
+  while (inTree.size < points.length) {
+    let best: [number, number] | null = null;
+    for (const a of inTree) for (let b = 0; b < points.length; b++) if (!inTree.has(b) && (!best || d(a, b) < d(best[0], best[1]))) best = [a, b];
+    edges.push(best!);
+    inTree.add(best![1]);
+  }
+  return edges;
+}
+const SKY_EDGES = skyEdges(SKY_POINTS);
+
+function ArchetypeSky() {
+  const r = 25;
+  return (
+    <figure className="relative mx-auto w-full max-w-[620px]">
+      <svg viewBox="0 0 600 560" className="h-auto w-full" role="img" aria-label="The 24 archetypes, drawn as one constellation">
+        <g stroke="var(--line-strong)" strokeWidth="1.25" fill="none">
+          {SKY_EDGES.map(([a, b], i) => (
+            <line key={i} className="sky-line" pathLength={1} style={{ '--i': i } as never} x1={SKY_POINTS[a][0]} y1={SKY_POINTS[a][1]} x2={SKY_POINTS[b][0]} y2={SKY_POINTS[b][1]} />
+          ))}
+        </g>
+        {PERSONA_ARCHETYPES.slice(0, SKY_POINTS.length).map((p, i) => {
+          const [x, y] = SKY_POINTS[i];
+          const src = archetypeArt(p.key, 'compact');
+          return (
+            <g key={p.key} className="sky-star" style={{ '--i': i } as never}>
+              <title>{p.name}</title>
+              <circle cx={x} cy={y} r={r + 4} fill="var(--bg)" />
+              <circle cx={x} cy={y} r={r} fill="var(--surface)" stroke="var(--line-strong)" />
+              {src && <image href={src} x={x - r + 3} y={y - r + 3} width={(r - 3) * 2} height={(r - 3) * 2} />}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption className="mt-2 text-center text-[14px] text-fg-3">All 24 archetypes. One of them is closest to you.</figcaption>
+    </figure>
   );
 }
 
@@ -67,107 +116,102 @@ export function Landing() {
   return (
     <PublicShell>
       {intro && <CinematicIntro still={reduced} onClose={closeIntro} />}
-      <section className="relative -mx-4 overflow-hidden md:-mx-8" aria-labelledby="hero-title">
-        <div className="absolute inset-0"><ResponsiveArt landscape={BRAND.heroLandscape} portrait={BRAND.heroPortrait} landscapePosition="70% 50%" portraitPosition="50% 30%" eager /></div>
-        <div className="scrim-left absolute inset-0 hidden md:block" aria-hidden="true" />
-        <div className="scrim-bottom absolute inset-0 md:hidden" aria-hidden="true" />
-        <div className="relative mx-auto grid min-h-[min(88dvh,820px)] max-w-6xl items-end gap-10 px-6 pb-14 pt-[34vh] md:items-center md:px-8 md:pt-16 lg:grid-cols-[1.2fr_1fr]">
-          <div>
-            <p className="eyebrow rise-in">A personality-led social network</p>
-            <h1 id="hero-title" className="rise-in mt-4 font-display text-[48px] leading-[1] text-fg md:text-[88px] md:leading-[0.96]" style={{ animationDelay: '80ms' }}>
-              Discover your kind of person.
-            </h1>
-            <p className="rise-in mt-5 max-w-xl text-[17px] leading-relaxed text-fg-2 text-pretty" style={{ animationDelay: '160ms' }}>
-              Say what you really think. Find your people. Find your archetype in two minutes, share honest thoughts, and play with the friends you already have — in private circles only they can see.
-            </p>
-            <div className="rise-in mt-8 flex flex-wrap items-center gap-4" style={{ animationDelay: '240ms' }}>
-              <ButtonLink to="/personality" size="lg">Find your archetype — no account</ButtonLink>
-              <Link to="/discover" className="flex min-h-11 items-center text-sm text-fg-2 underline underline-offset-4 hover:text-fg">Or read your sky (Cosmic ID)</Link>
-            </div>
-            <p className="mt-5 text-xs text-fg-3">No birth details needed. Nothing is stored unless you save it.</p>
+      <section className="grid items-center gap-10 pb-16 pt-6 md:pt-12 lg:grid-cols-[1fr_1.08fr] lg:gap-6 lg:pb-24" aria-labelledby="hero-title">
+        <div className="max-w-xl">
+          <h1 id="hero-title" className="font-display text-[52px] leading-[0.98] tracking-[-0.025em] text-fg sm:text-[68px] lg:text-[84px]">
+            Discover your kind of person.
+          </h1>
+          <p className="mt-6 max-w-[34ch] text-[19px] leading-relaxed text-fg-2">
+            Find your archetype in two minutes, say what you really think, and play with the friends you already have in circles only they can see.
+          </p>
+          <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <ButtonLink to="/personality" size="lg">Find your archetype</ButtonLink>
+            <Link to="/discover" className="flex min-h-11 items-center text-[15px] text-fg-2 underline decoration-line-strong underline-offset-4 hover:text-fg hover:decoration-fg-3">Or read your sky (Cosmic ID)</Link>
           </div>
-          <figure className="hidden w-full max-w-[300px] justify-self-end lg:block">
-            <IdentityCard persona={SAMPLE} />
-            <figcaption className="eyebrow mt-3 text-center">Sample identity card</figcaption>
-          </figure>
+          <p className="mt-4 text-[14px] text-fg-3">No account, no birth details. Nothing is stored unless you save it.</p>
         </div>
+        <ArchetypeSky />
       </section>
 
-      <section className="py-16 md:py-24" aria-labelledby="archetypes-title">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="eyebrow">24 archetypes</p>
-            <h2 id="archetypes-title" className="mt-2 font-display text-[40px] leading-none md:text-[64px]">Every kind of person, drawn.</h2>
-          </div>
-          <p className="max-w-sm text-sm text-fg-2">Each archetype has its own sigil and colour. Yours comes from five dimensions of how you think, talk and decide.</p>
+      <section className="border-t border-line py-16 md:py-24" aria-labelledby="archetypes-title">
+        <div className="grid gap-6 md:grid-cols-[1fr_1fr] md:items-end">
+          <h2 id="archetypes-title" className="font-display text-[40px] leading-none md:text-[60px]">Every kind of person, drawn.</h2>
+          <p className="max-w-[46ch] text-[17px] leading-relaxed text-fg-2 md:justify-self-end">Twenty statements place you on five dimensions of how you think, talk and decide. The nearest of these 24 is yours, with the reasons shown.</p>
         </div>
-        <ul className="mt-10 grid grid-cols-4 gap-3 sm:grid-cols-6 lg:grid-cols-8" aria-label="The 24 archetypes">
+        <ul className="mt-12 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="The 24 archetypes">
           {PERSONA_ARCHETYPES.map((a) => (
-            <li key={a.key} className="group flex flex-col items-center gap-2 text-center">
-              <div className="aspect-square w-full max-w-[112px] rounded-full bg-surface p-2"><ArchetypeArt archetypeKey={a.key} part="compact" /></div>
-              <span className="hidden text-[11px] leading-tight text-fg-3 sm:block">{a.name.replace(/^The /, '')}</span>
+            <li key={a.key} className="flex items-center gap-4 border-b border-line py-3">
+              <span className="h-11 w-11 shrink-0"><ArchetypeArt archetypeKey={a.key} part="compact" size={44} decorative /></span>
+              <span className="min-w-0">
+                <span className="block font-display text-[22px] leading-tight text-fg">{a.name}</span>
+                <span className="block truncate text-[14px] text-fg-3">{a.signature}</span>
+              </span>
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="py-8" aria-labelledby="pillars">
-        <h2 id="pillars" className="font-display text-[40px] leading-none md:text-[64px]">One place for who you are and who you’re with.</h2>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <PillarCard eyebrow="Identity" title="Know your archetype" body="Twenty quick statements, five dimensions, one of 24 archetypes — explained, shareable, yours to retake." art={archetypeArt('midnight_philosopher', 'hero-landscape')!} position="66% 50%" />
-          <PillarCard eyebrow="Expression" title="Say it honestly" body="Thought Drops, questions, dilemmas and polls. Post under a pen name when you want to say it without the spotlight." art="/visual/social/social-confession-header.svg" position="70% 50%" />
-          <PillarCard eyebrow="Belonging" title="Bring your people" body="Private circles for friends you already have: a daily question, a feed only members see, invites you control." art="/visual/circles/circle-cover-old-friends.svg" position="75% 50%" />
-          <PillarCard eyebrow="Play" title="Play together" body="Twelve games with real rules — guess who wrote it, vote honestly, write a story together." art={gameArt('archetype_showdown', 'cover')!} position="70% 50%" />
+      <section className="border-t border-line py-16 md:py-24" aria-labelledby="pillars">
+        <h2 id="pillars" className="max-w-[18ch] font-display text-[40px] leading-[1.02] md:text-[60px]">One place for who you are and who you’re with.</h2>
+        <div className="mt-12 grid gap-x-12 gap-y-12 md:grid-cols-2">
+          <Pillar title="Know your archetype" body="Twenty quick statements, five dimensions, one of 24 archetypes. Explained, shareable, and yours to retake." art={archetypeArt('midnight_philosopher', 'hero-landscape')!} position="66% 50%" />
+          <Pillar title="Say it honestly" body="Thought Drops, questions, dilemmas and polls. Use a pen name when you want to say it without the spotlight." art="/visual/social/social-confession-header.svg" position="70% 50%" />
+          <Pillar title="Bring your people" body="Private circles for friends you already have: a daily question, a feed only members see, and invites you control." art="/visual/circles/circle-cover-old-friends.svg" position="75% 50%" />
+          <Pillar title="Play together" body="Twelve games with real rules. Guess who wrote it, vote honestly, write a story together." art={gameArt('archetype_showdown', 'cover')!} position="70% 50%" />
         </div>
       </section>
 
-      <section className="py-16" aria-labelledby="games">
-        <p className="eyebrow">Play</p>
-        <h2 id="games" className="mt-2 font-display text-[40px] leading-none md:text-[56px]">Games that start better conversations</h2>
-        <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <section className="border-t border-line py-16 md:py-24" aria-labelledby="games">
+        <h2 id="games" className="font-display text-[40px] leading-none md:text-[52px]">Games that start better conversations</h2>
+        <ul className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {GAMES.map((g) => (
-            <li key={g.key} className="relative overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface">
+            <li key={g.key} className="relative overflow-hidden rounded-[var(--radius-lg)] bg-surface">
               <div className="aspect-[3/4]"><Art src={gameArt(g.key, 'card')!} className="h-full w-full object-cover" position="50% 30%" /></div>
               <div className="scrim-bottom absolute inset-0" aria-hidden="true" />
-              <p className="absolute inset-x-3 bottom-3 text-[15px] font-semibold leading-tight text-[#f2ece1]">{g.name}</p>
+              <p className="absolute inset-x-3 bottom-3 text-[16px] font-semibold leading-tight text-[#efe8da]">{g.name}</p>
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="card my-12 grid items-center gap-8 p-8 md:grid-cols-[1.4fr_1fr] md:p-12" aria-labelledby="sky">
+      <section className="grid items-center gap-10 border-t border-line py-16 md:grid-cols-[1.3fr_1fr] md:py-24" aria-labelledby="sky">
         <div>
-          <p className="eyebrow">Optional · astrology</p>
-          <h2 id="sky" className="mt-3 font-display text-[40px] leading-none">Want the sky in it too?</h2>
-          <p className="mt-3 leading-relaxed text-fg-2 text-pretty">Add your birth details for a Cosmic ID calculated with real astronomy — Vedic and Western, with every method shown. It sits next to your archetype; it never replaces it.</p>
-          <ButtonLink to="/discover" variant="secondary" className="mt-5">Read your sky</ButtonLink>
+          <h2 id="sky" className="font-display text-[40px] leading-none md:text-[52px]">Want the sky in it too?</h2>
+          <p className="mt-4 max-w-[52ch] text-[17px] leading-relaxed text-fg-2">Astrology is optional here. Add your birth details for a Cosmic ID calculated with real astronomy, Vedic and Western, with every method shown. It sits next to your archetype and never replaces it.</p>
+          <ButtonLink to="/discover" variant="secondary" className="mt-7">Read your sky</ButtonLink>
         </div>
         <CosmicSample />
       </section>
 
-      <section className="grid gap-8 py-12 md:grid-cols-2">
+      <section className="grid gap-12 border-t border-line py-16 md:grid-cols-2 md:py-24">
         <div>
-          <h2 className="font-display text-[40px] leading-none">Built on rules you can read.</h2>
-          <p className="mt-3 leading-relaxed text-fg-2 text-pretty">Archetypes, feed ranking, games and rituals run on Nakshatra’s own documented rules and curated prompts. No AI in the product, no fake activity, and no streaks that punish you for living your life.</p>
+          <h2 className="font-display text-[34px] leading-tight">Built on rules you can read.</h2>
+          <p className="mt-4 max-w-[48ch] text-[17px] leading-relaxed text-fg-2">Archetypes, feed ranking, games and rituals run on Nakshatra’s own documented rules and curated prompts. No AI in the product, no fake activity, and no streaks that punish you for living your life.</p>
+          <Link to="/about/methodology" className="mt-4 inline-flex min-h-11 items-center text-[15px] text-fg-2 underline decoration-line-strong underline-offset-4 hover:text-fg">Read how it works</Link>
         </div>
         <div>
-          <h2 className="font-display text-[40px] leading-none">Private by default.</h2>
-          <ul className="mt-4 space-y-2 text-sm text-fg-2">
-            {['Circles are invisible to anyone outside them', 'Pen names hide who you are from other members (pseudonymous, not anonymous)', 'You choose who sees your archetype, labels and Cosmic ID', 'Share cards never include birth details or your handle', 'Export or delete everything at any time — no data sold'].map((x) => <li key={x} className="flex gap-2"><Icon name="check" size={18} className="shrink-0 text-success" />{x}</li>)}
+          <h2 className="font-display text-[34px] leading-tight">Private by default.</h2>
+          <ul className="mt-4 divide-y divide-line text-[16px] text-fg-2">
+            {['Circles are invisible to anyone outside them', 'Pen names hide who you are from other members (pseudonymous, not anonymous)', 'You choose who sees your archetype, labels and Cosmic ID', 'Share cards never include birth details or your handle', 'Export or delete everything at any time. No data is sold.'].map((x) => (
+              <li key={x} className="flex gap-3 py-2.5"><Icon name="check" size={18} className="mt-1 shrink-0 text-success" />{x}</li>
+            ))}
           </ul>
         </div>
       </section>
 
-      <section className="relative mb-16 overflow-hidden rounded-[var(--radius-xl)] border border-line px-6 py-16 text-center">
-        <Art src={BRAND.motif} className="pointer-events-none absolute left-1/2 top-1/2 w-[520px] max-w-none -translate-x-1/2 -translate-y-1/2 opacity-25" />
-        <div className="relative flex flex-col items-center gap-4">
-          <h2 className="font-display text-[48px] leading-none md:text-[72px]">Which kind of person are you?</h2>
-          <p className="max-w-lg text-fg-2">24 archetypes, five dimensions, about two minutes. Then bring your friends.</p>
-          <ButtonLink to="/personality" size="lg">Find your archetype — no account</ButtonLink>
-          <Link to="/signin" className="flex min-h-11 items-center text-sm text-fg-2 underline underline-offset-4 hover:text-fg">I already have an account</Link>
-          <Link to="/?intro=1" className="flex min-h-11 items-center text-sm text-fg-3 underline underline-offset-4 hover:text-fg">Watch the introduction</Link>
+      <section className="relative mb-8 overflow-hidden rounded-[var(--radius-xl)] bg-surface px-6 py-20 text-center">
+        <Art src={BRAND.motif} className="pointer-events-none absolute left-1/2 top-1/2 w-[560px] max-w-none -translate-x-1/2 -translate-y-1/2 opacity-20" />
+        <div className="relative flex flex-col items-center gap-5">
+          <h2 className="max-w-[16ch] font-display text-[44px] leading-[1.02] md:text-[68px]">Which kind of person are you?</h2>
+          <p className="max-w-[40ch] text-[17px] text-fg-2">Twenty statements, about two minutes. Then bring your friends.</p>
+          <ButtonLink to="/personality" size="lg">Find your archetype</ButtonLink>
+          <div className="flex flex-wrap justify-center gap-x-6">
+            <Link to="/signin" className="flex min-h-11 items-center text-[15px] text-fg-2 underline decoration-line-strong underline-offset-4 hover:text-fg">I already have an account</Link>
+            <Link to="/?intro=1" className="flex min-h-11 items-center text-[15px] text-fg-3 underline decoration-line-strong underline-offset-4 hover:text-fg">Watch the introduction</Link>
+          </div>
         </div>
       </section>
     </PublicShell>
   );
 }
+
