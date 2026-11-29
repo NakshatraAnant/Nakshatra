@@ -74,7 +74,7 @@ export async function primaryBirth(db: Executor, userId: string) {
 
 export function birthInputOf(bp: typeof s.birthProfiles.$inferSelect): BirthInput & { placeName: string } {
   return {
-    date: bp.birthDate, time: bp.birthTime, timePrecision: bp.timePrecision as BirthInput['timePrecision'],
+    date: bp.birthDate, time: bp.birthTime, timePrecision: bp.timePrecision as BirthInput['timePrecision'], timeStandard: bp.timeStandard as BirthInput['timeStandard'],
     latitude: bp.latitude, longitude: bp.longitude, timezone: bp.timezone, placeName: bp.placeName,
   };
 }

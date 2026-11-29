@@ -79,7 +79,7 @@ export async function discoverRoutes(app: FastifyInstance, ctx: Ctx) {
    */
   app.post('/api/v1/discover/cosmic-id', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { place, body } = resolveBirth(req.body);
-    const input = { date: body.date, time: body.time, timePrecision: body.timePrecision, latitude: place.latitude, longitude: place.longitude, timezone: place.timezone };
+    const input = { date: body.date, time: body.time, timePrecision: body.timePrecision, timeStandard: body.timeStandard, latitude: place.latitude, longitude: place.longitude, timezone: place.timezone };
     const result = cosmicIdentity(buildChart(input, CONFIGS.vedic_default), buildChart(input, CONFIGS.western_default));
     await track(ctx.db, null, 'cosmic_id_previewed', { timeKnown: result.timeKnown });
     return result;

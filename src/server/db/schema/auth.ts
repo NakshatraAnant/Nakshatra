@@ -117,6 +117,8 @@ export const birthProfiles = pgTable('birth_profiles', {
   birthTime: text('birth_time'),
   /** exact | within_15m | within_1h | unknown */
   timePrecision: text('time_precision').notNull(),
+  /** Clock the birth time was read from: zone (IANA rules) | bombay | calcutta | lmt. See src/astro/time.ts. */
+  timeStandard: text('time_standard').notNull().default('zone'),
   placeName: text('place_name').notNull(),
   countryCode: text('country_code'),
   latitude: doublePrecision('latitude').notNull(),

@@ -1,0 +1,1 @@
+ALTER TABLE "birth_profiles" ADD COLUMN "time_standard" text DEFAULT 'zone' NOT NULL;

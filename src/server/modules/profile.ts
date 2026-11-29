@@ -9,7 +9,7 @@ import { badRequest, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { placeById, searchPlaces, timezoneFor } from '../lib/geo';
 import { awardXp, evaluateAchievements, totalXp } from '../lib/rewards';
-import { BirthDataError, normalizeBirth } from '../../astro';
+import { BirthDataError, TIME_STANDARDS, normalizeBirth, type TimeStandard } from '../../astro';
 import { levelForXp } from '../../shared/gamification';
 import { createStorage, IMAGE_TYPES } from '../lib/storage';
 import {
@@ -26,6 +26,8 @@ export const BirthBody = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
   timePrecision: z.enum(['exact', 'within_15m', 'within_1h', 'unknown']),
+  /** Pre-1956 Indian records may use Bombay or Calcutta time, or local mean time, instead of the zone's rules. */
+  timeStandard: z.enum(TIME_STANDARDS as [TimeStandard, ...TimeStandard[]]).default('zone'),
   place: z.union([
     z.object({ kind: z.literal('geonames'), id: z.string().min(1) }),
     z.object({ kind: z.literal('manual'), name: z.string().trim().min(1).max(120), latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), timezone: z.string().optional() }),
@@ -70,7 +72,7 @@ export function resolveBirth(raw: unknown) {
   if (ageOn(body.date) > 120) throw badRequest('Please check the birth year.');
   let normalized;
   try {
-    normalized = normalizeBirth({ date: body.date, time: body.time, timePrecision: body.timePrecision, latitude: place.latitude, longitude: place.longitude, timezone: place.timezone });
+    normalized = normalizeBirth({ date: body.date, time: body.time, timePrecision: body.timePrecision, latitude: place.latitude, longitude: place.longitude, timezone: place.timezone, timeStandard: body.timeStandard });
   } catch (e) {
     if (e instanceof BirthDataError) throw badRequest(e.message, [{ path: e.field, message: e.message }]);
     throw e;
@@ -83,7 +85,7 @@ export async function saveBirthProfile(ctx: Ctx, userId: string, raw: unknown, i
   return ctx.db.transaction(async (tx) => {
     const existing = await primaryBirth(tx, userId);
     const values = {
-      userId, label: 'Me', isPrimary: true, birthDate: body.date, birthTime: body.time, timePrecision: body.timePrecision,
+      userId, label: 'Me', isPrimary: true, birthDate: body.date, birthTime: body.time, timePrecision: body.timePrecision, timeStandard: body.timeStandard,
       placeName: place.name, countryCode: place.countryCode, latitude: place.latitude, longitude: place.longitude, timezone: place.timezone,
       utcOffsetMinutes: normalized.utcOffsetMinutes, birthUtc: normalized.utc, locationSource: place.source, updatedAt: new Date(),
     };
@@ -150,7 +152,7 @@ export async function profileRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!bp) return { birthProfile: null };
     return {
       birthProfile: {
-        id: bp.id, date: bp.birthDate, time: bp.birthTime, timePrecision: bp.timePrecision, placeName: bp.placeName,
+        id: bp.id, date: bp.birthDate, time: bp.birthTime, timePrecision: bp.timePrecision, timeStandard: bp.timeStandard, placeName: bp.placeName,
         latitude: bp.latitude, longitude: bp.longitude, timezone: bp.timezone, utcOffsetMinutes: bp.utcOffsetMinutes,
         birthUtc: bp.birthUtc, locationSource: bp.locationSource, updatedAt: bp.updatedAt,
       },

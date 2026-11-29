@@ -9,6 +9,29 @@ import { DateTime, IANAZone } from 'luxon';
 
 export type TimePrecision = 'exact' | 'within_15m' | 'within_1h' | 'unknown';
 
+/**
+ * Which clock the stated birth time was read from. 'zone' (default) applies the IANA zone's historical rules. The
+ * tz database puts all of India on Madras time / IST, but before 1955 Bombay and Calcutta kept their own local times,
+ * and older records may be in local mean time.
+ */
+export type TimeStandard = 'zone' | 'bombay' | 'calcutta' | 'lmt';
+export const TIME_STANDARDS: readonly TimeStandard[] = ['zone', 'bombay', 'calcutta', 'lmt'];
+/** Non-zone standards are only accepted for dates before this (Bombay Time ended in 1955). */
+export const TIME_STANDARD_BEFORE = '1956-01-01';
+
+const TIME_STANDARD_LABELS: Record<Exclude<TimeStandard, 'zone'>, string> = {
+  bombay: 'Bombay Time',
+  calcutta: 'Calcutta Time',
+  lmt: 'local mean time',
+};
+
+/** Fixed UTC offset in seconds for a non-zone standard. */
+export function timeStandardOffsetSeconds(standard: Exclude<TimeStandard, 'zone'>, longitude: number): number {
+  if (standard === 'bombay') return 4 * 3600 + 51 * 60;
+  if (standard === 'calcutta') return 5 * 3600 + 53 * 60 + 20;
+  return Math.round(longitude * 240); // longitude / 15 hours
+}
+
 export interface BirthInput {
   /** YYYY-MM-DD civil date at the birthplace. */
   date: string;
@@ -19,6 +42,8 @@ export interface BirthInput {
   longitude: number;
   /** IANA zone name, e.g. Asia/Kolkata. */
   timezone: string;
+  /** Clock the time was read from; defaults to 'zone'. */
+  timeStandard?: TimeStandard;
 }
 
 export interface NormalizedBirth {
@@ -62,6 +87,11 @@ export function validateBirthInput(input: BirthInput): void {
   if (!IANAZone.isValidZone(input.timezone)) throw new BirthDataError(`Unknown time zone ${input.timezone}`, 'timezone');
   const [y] = input.date.split('-').map(Number);
   if (y < 1800 || y > 2200) throw new BirthDataError('Year must be between 1800 and 2200', 'date');
+  const standard = input.timeStandard ?? 'zone';
+  if (!TIME_STANDARDS.includes(standard)) throw new BirthDataError(`Unknown time standard ${String(standard)}`, 'timeStandard');
+  if (standard !== 'zone' && input.date >= TIME_STANDARD_BEFORE) {
+    throw new BirthDataError('Bombay, Calcutta and local mean time apply only to births before 1956', 'timeStandard');
+  }
 }
 
 export function normalizeBirth(input: BirthInput): NormalizedBirth {
@@ -76,6 +106,21 @@ export function normalizeBirth(input: BirthInput): NormalizedBirth {
   const dt = DateTime.fromObject({ year, month, day, hour, minute }, { zone: input.timezone });
   if (!dt.isValid) throw new BirthDataError(`Invalid date/time: ${dt.invalidExplanation ?? 'unknown'}`, 'date');
   if (dt.day !== day || dt.month !== month) throw new BirthDataError('Date does not exist in the calendar', 'date');
+
+  const standard = input.timeStandard ?? 'zone';
+  if (standard !== 'zone') {
+    // A fixed offset: no clock changes to resolve. The zone's own offset is reported for comparison.
+    const offsetSeconds = timeStandardOffsetSeconds(standard, input.longitude);
+    warnings.push(`Time read as ${TIME_STANDARD_LABELS[standard]} (UTC${formatOffsetSeconds(offsetSeconds)}) instead of ${input.timezone} (UTC${formatOffset(dt.offset)}). Check that the record used this clock.`);
+    return {
+      utc: new Date(Date.UTC(year, month - 1, day, hour, minute) - offsetSeconds * 1000),
+      utcOffsetMinutes: Math.round(offsetSeconds / 60),
+      timeAssumed,
+      calculationTime,
+      warnings,
+      uncertaintyMinutes: PRECISION_MINUTES[input.timePrecision],
+    };
+  }
 
   // Spring-forward gap: Luxon shifts non-existent wall times forward. Detect and flag it.
   if (dt.hour !== hour || dt.minute !== minute) {
@@ -108,6 +153,11 @@ function formatOffset(minutes: number): string {
   const sign = minutes >= 0 ? '+' : '-';
   const abs = Math.abs(minutes);
   return `${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+}
+
+function formatOffsetSeconds(seconds: number): string {
+  const s = Math.abs(seconds) % 60;
+  return formatOffset(Math.trunc(seconds / 60)) + (s ? `:${String(s).padStart(2, '0')}` : '');
 }
 
 /** Julian Day (UT) of a JS Date. */

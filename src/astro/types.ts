@@ -54,6 +54,8 @@ export interface ChartInputMeta {
   longitude: number;
   timezone: string;
   placeName?: string;
+  /** Set only when the time was read from a clock other than the zone's (see TimeStandard). */
+  timeStandard?: 'bombay' | 'calcutta' | 'lmt';
 }
 
 export interface ChartResult {

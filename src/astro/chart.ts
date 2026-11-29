@@ -135,7 +135,9 @@ export function buildChart(input: BirthInput & { placeName?: string }, config: C
       : 'Tropical zodiac (equinox-based).',
     `Houses: ${HOUSE_SYSTEM_LABELS[st.houseSystemUsed]}${st.houseSystemUsed !== config.houseSystem ? ` (fallback from ${HOUSE_SYSTEM_LABELS[config.houseSystem]})` : ''}.`,
     `Lunar nodes: ${config.nodeType} node (Meeus ch. 47).`,
-    `Birth time converted to UTC with the IANA time-zone rules in force at ${input.timezone} on ${input.date} (UTC offset ${(birth.utcOffsetMinutes / 60).toFixed(2)} h).`,
+    (input.timeStandard ?? 'zone') === 'zone'
+      ? `Birth time converted to UTC with the IANA time-zone rules in force at ${input.timezone} on ${input.date} (UTC offset ${(birth.utcOffsetMinutes / 60).toFixed(2)} h).`
+      : `Birth time read as ${input.timeStandard === 'lmt' ? 'local mean time (longitude / 15)' : input.timeStandard === 'bombay' ? 'Bombay Time (UTC+04:51)' : 'Calcutta Time (UTC+05:53:20)'} at the member's request, not the IANA rules for ${input.timezone}.`,
   ];
 
   return {
@@ -145,6 +147,7 @@ export function buildChart(input: BirthInput & { placeName?: string }, config: C
     input: {
       date: input.date, time: input.time, timePrecision: input.timePrecision,
       latitude: input.latitude, longitude: input.longitude, timezone: input.timezone, placeName: input.placeName,
+      ...(input.timeStandard && input.timeStandard !== 'zone' ? { timeStandard: input.timeStandard } : {}),
     },
     utc: birth.utc.toISOString(),
     utcOffsetMinutes: birth.utcOffsetMinutes,

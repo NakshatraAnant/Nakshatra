@@ -5,12 +5,18 @@ import { Button, Checkbox, Field, Input, Select } from './ui/primitives';
 import { Notice } from './ui/feedback';
 
 export type Precision = 'exact' | 'within_15m' | 'within_1h' | 'unknown';
+export type TimeStandard = 'zone' | 'bombay' | 'calcutta' | 'lmt';
+
+/** Before 1956 some Indian records used Bombay or Calcutta time, which the time-zone database does not know about. */
+export const offersTimeStandard = (date: string, timezone: string | undefined) => Boolean(date) && date < '1956-01-01' && timezone === 'Asia/Kolkata';
 
 export interface BirthValues {
   fullName?: string;
   date: string;
   time: string | null;
   timePrecision: Precision;
+  /** Clock the time was read from; only offered for pre-1956 births in India. */
+  timeStandard: TimeStandard;
   place: { kind: 'geonames'; id: string } | { kind: 'manual'; name: string; latitude: number; longitude: number; timezone?: string };
   consentBirthData: true;
   /** The selected place as shown to the user (client-side only; not sent to the API). */
@@ -22,7 +28,7 @@ export interface BirthValues {
  * time explicitly, and manual coordinates when a place is not in the index.
  */
 export function BirthForm({ initial, onSubmit, submitLabel = 'Calculate my chart', showName = true, consentLabel, consentDescription }: {
-  initial?: Partial<{ fullName: string; date: string; time: string | null; timePrecision: Precision; placeLabel: string; place: Place; manual: { name: string; latitude: number; longitude: number } }>;
+  initial?: Partial<{ fullName: string; date: string; time: string | null; timePrecision: Precision; timeStandard: TimeStandard; placeLabel: string; place: Place; manual: { name: string; latitude: number; longitude: number } }>;
   consentLabel?: string;
   consentDescription?: string;
   onSubmit: (v: BirthValues) => Promise<unknown>;
@@ -33,6 +39,7 @@ export function BirthForm({ initial, onSubmit, submitLabel = 'Calculate my chart
   const [date, setDate] = useState(initial?.date ?? '');
   const [time, setTime] = useState(initial?.time ?? '');
   const [precision, setPrecision] = useState<Precision>(initial?.timePrecision ?? 'exact');
+  const [standard, setStandard] = useState<TimeStandard>(initial?.timeStandard ?? 'zone');
   const [place, setPlace] = useState<Place | null>(initial?.place ?? null);
   const [manual, setManual] = useState(Boolean(initial?.manual));
   const [manualVals, setManualVals] = useState(initial?.manual ? { name: initial.manual.name, latitude: String(initial.manual.latitude), longitude: String(initial.manual.longitude) } : { name: '', latitude: '', longitude: '' });
@@ -40,6 +47,8 @@ export function BirthForm({ initial, onSubmit, submitLabel = 'Calculate my chart
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const unknownTime = precision === 'unknown';
+  // Manual coordinates have no zone on the client, so the choice is offered only for places from the list.
+  const showStandard = !manual && offersTimeStandard(date, place?.timezone);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,7 +64,7 @@ export function BirthForm({ initial, onSubmit, submitLabel = 'Calculate my chart
     try {
       await onSubmit({
         fullName: showName ? fullName : undefined,
-        date, time: unknownTime ? null : time, timePrecision: precision,
+        date, time: unknownTime ? null : time, timePrecision: precision, timeStandard: showStandard ? standard : 'zone',
         place: manual ? { kind: 'manual', name: manualVals.name, latitude: Number(manualVals.latitude), longitude: Number(manualVals.longitude) } : { kind: 'geonames', id: place!.id },
         consentBirthData: true,
         placeObject: manual ? undefined : place!,
@@ -99,6 +108,18 @@ export function BirthForm({ initial, onSubmit, submitLabel = 'Calculate my chart
         </Field>
       ) : (
         <Notice tone="info">Without a birth time we calculate for local noon and clearly mark your Ascendant, houses and any Moon-based factors that could change during the day as uncertain. We never invent a time.</Notice>
+      )}
+      {showStandard && (
+        <Field label="Which clock was the time recorded in?" error={errors.timeStandard} hint="Until 1955 Bombay and Calcutta kept their own time, and older records may use local mean time. If you are not sure, keep Indian Standard Time.">
+          {(id, d) => (
+            <Select id={id} aria-describedby={d} value={standard} onChange={(e) => setStandard(e.target.value as TimeStandard)}>
+              <option value="zone">Indian Standard Time (the usual choice)</option>
+              <option value="bombay">Bombay Time (UTC+4:51)</option>
+              <option value="calcutta">Calcutta Time (UTC+5:53:20)</option>
+              <option value="lmt">Local mean time at the birthplace</option>
+            </Select>
+          )}
+        </Field>
       )}
       <Field label="Place of birth" error={errors.place} required>
         {(id, d) => manual ? (
