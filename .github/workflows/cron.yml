@@ -1,0 +1,36 @@
+name: Scheduled jobs
+
+# Free hosting plans put the app to sleep when idle, which also stops its in-process scheduler. This calls the app every
+# 15 minutes so reminders, email retries, expiries and retention still run. Needs two repository secrets:
+#   CRON_URL     the site's public address, e.g. https://nakshatra.onrender.com
+#   CRON_SECRET  the same value as the app's CRON_SECRET
+# Without them the job does nothing. GitHub may delay scheduled runs by a few minutes, and pauses them in a public
+# repository with no activity for 60 days.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cron-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run due jobs
+        env:
+          CRON_URL: ${{ secrets.CRON_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "CRON_URL or CRON_SECRET is not set; nothing to do."
+            exit 0
+          fi
+          # A sleeping instance can take a minute or more to start, so allow a long wait and retry.
+          curl --fail-with-body --silent --show-error --max-time 180 --retry 3 --retry-delay 30 --retry-all-errors \
+            -X POST -H "x-cron-secret: $CRON_SECRET" "${CRON_URL%/}/api/v1/internal/cron/tick"

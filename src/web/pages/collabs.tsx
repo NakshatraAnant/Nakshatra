@@ -135,7 +135,7 @@ export function CollabPage() {
                       <Field label="Invite someone you’re connected with">{(fid) => <Select id={fid} value={pick} onChange={(e) => setPick(e.target.value)}><option value="">Choose a person</option>{options.map((p) => <option key={p.userId} value={p.userId}>{p.name} (@{p.handle})</option>)}</Select>}</Field>
                       <Button size="sm" disabled={!pick} loading={act.isPending} onClick={() => act.mutate(() => post(`collabs/${c.id}/invite`, { userId: pick }).then(() => setPick('')))}>Invite</Button>
                     </div>
-                  ) : <p className="text-sm text-fg-3">You can invite people you follow or who follow you. <Link to="/explore" className="text-accent underline underline-offset-2">Find people</Link></p>
+                  ) : <p className="text-sm text-fg-3">You can invite people you follow who follow you back. <Link to="/explore" className="text-accent underline underline-offset-2">Find people</Link></p>
               )}
             </Card>
 

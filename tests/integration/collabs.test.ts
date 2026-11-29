@@ -20,9 +20,12 @@ describe('Collaborative Drops', () => {
     const friend = await signup(t, 'Collab Friend', { birth: false });
     const second = await signup(t, 'Collab Second', { birth: false });
     const stranger = await signup(t, 'Collab Stranger', { birth: false });
-    // A follow only counts once it is accepted: public profiles accept at once, private ones are a request.
+    const fan = await signup(t, 'Collab Fan', { birth: false });
+    // A connection is a mutual, accepted follow: public profiles accept at once, private ones are a request.
     await owner.c.post(`/api/v1/follows/${stranger.userId}`, {});
-    for (const u of [friend, second]) { await u.c.patch('/api/v1/profile', { visibility: 'public' }); await owner.c.post(`/api/v1/follows/${u.userId}`, {}); }
+    await owner.c.patch('/api/v1/profile', { visibility: 'public' });
+    for (const u of [friend, second]) { await u.c.patch('/api/v1/profile', { visibility: 'public' }); await owner.c.post(`/api/v1/follows/${u.userId}`, {}); await u.c.post(`/api/v1/follows/${owner.userId}`, {}); }
+    await fan.c.post(`/api/v1/follows/${owner.userId}`, {}); // one-way: not a connection
 
     const { collab } = await owner.c.post('/api/v1/collabs', { opening: 'Best small joy this week?' }, 201);
     const base = `/api/v1/collabs/${collab.id}`;
@@ -30,6 +33,7 @@ describe('Collaborative Drops', () => {
 
     // Only connected people can be invited, only by the owner; nobody else can even see the draft.
     expect((await owner.c.req('POST', `${base}/invite`, { userId: stranger.userId })).status).toBe(403);
+    expect((await owner.c.req('POST', `${base}/invite`, { userId: fan.userId })).status).toBe(403);
     expect((await stranger.c.req('GET', base)).status).toBe(404);
     expect((await friend.c.req('GET', base)).status).toBe(404);
     await owner.c.post(`${base}/invite`, { userId: friend.userId });
@@ -76,7 +80,9 @@ describe('Collaborative Drops', () => {
     const owner = await signup(t, 'Collab Host', { birth: false });
     const guest = await signup(t, 'Collab Guest', { birth: false });
     await owner.c.patch('/api/v1/profile', { visibility: 'public' });
+    await guest.c.patch('/api/v1/profile', { visibility: 'public' });
     await guest.c.post(`/api/v1/follows/${owner.userId}`, {});
+    await owner.c.post(`/api/v1/follows/${guest.userId}`, {});
     const { collab } = await owner.c.post('/api/v1/collabs', { opening: 'A line each?', visibility: 'followers' }, 201);
     const base = `/api/v1/collabs/${collab.id}`;
     await owner.c.post(`${base}/invite`, { userId: guest.userId });

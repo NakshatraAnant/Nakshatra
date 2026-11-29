@@ -96,7 +96,7 @@ export function TournamentBuilder() {
           <Field label="Circle">{(id) => <Select id={id} value={chosenCircle} onChange={(e) => setCircleId(e.target.value)}>{circles.data?.circles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</Field>
         ) : (
           <fieldset className="space-y-2">
-            <legend className="text-sm text-fg-2">Invite (people you follow or who follow you, up to {R.maxInvitees})</legend>
+            <legend className="text-sm text-fg-2">Invite (people you follow who follow you back, up to {R.maxInvitees})</legend>
             {people.data && !people.data.people.length && <p className="text-sm text-fg-3">No connections yet — follow someone first, or use a circle.</p>}
             <div className="grid gap-1 sm:grid-cols-2">{people.data?.people.map((p) => (
               <Checkbox key={p.userId} label={p.name} checked={invitees.includes(p.userId)} onChange={(v) => setInvitees(v ? [...invitees, p.userId].slice(0, R.maxInvitees) : invitees.filter((x) => x !== p.userId))} />

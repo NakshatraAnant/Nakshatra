@@ -14,8 +14,8 @@ import { JOURNAL_RULES as R, PROMPT_BY_KEY, promptForDate, topMood, type DaySumm
 /** Private journal and the member's own identity calendar. Nothing here is visible to anyone else. */
 export async function journalRoutes(app: FastifyInstance, ctx: Ctx) {
   const db = ctx.db;
-  const enc = (t: string) => encryptField(ctx.config.appSecret, t);
-  const dec = (t: string) => decryptField(ctx.config.appSecret, t);
+  const enc = (t: string) => encryptField(ctx.config.fieldKeys, t);
+  const dec = (t: string) => decryptField(ctx.config.fieldKeys, t);
   const view = (e: typeof s.journalEntries.$inferSelect) => ({ id: e.id, date: e.localDate, prompt: e.promptKey ? PROMPT_BY_KEY[e.promptKey] ?? null : null, body: dec(e.bodyEnc), createdAt: e.createdAt, updatedAt: e.updatedAt });
 
   app.get('/api/v1/journal', async (req) => {

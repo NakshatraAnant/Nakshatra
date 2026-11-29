@@ -156,7 +156,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     let mfaPassed = !u.mfaEnabled;
     if (u.mfaEnabled) {
       if (!body.totp && !body.recoveryCode) return reply.code(200).send({ mfaRequired: true });
-      const totpOk = !!body.totp && verifyTotp(decryptField(ctx.config.appSecret, u.mfaSecret!), body.totp);
+      const totpOk = !!body.totp && verifyTotp(decryptField(ctx.config.fieldKeys, u.mfaSecret!), body.totp);
       const recoveryOk = !totpOk && !!body.recoveryCode && await consumeRecoveryCode(ctx, ctx.db, u.id, body.recoveryCode);
       if (!totpOk && !recoveryOk) {
         await audit(ctx.db, { actorId: u.id, action: 'auth.mfa_failed', ip: req.ip, meta: { method: body.recoveryCode ? 'recovery_code' : 'totp' } });
@@ -275,7 +275,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const [cur] = await ctx.db.select({ on: s.users.mfaEnabled }).from(s.users).where(eq(s.users.id, a.userId));
     if (cur?.on) throw conflict('Two-step verification is already on. Turn it off with your password and a current code first.');
     const secret = generateTotpSecret();
-    await ctx.db.update(s.users).set({ mfaSecret: encryptField(ctx.config.appSecret, secret), mfaEnabled: false }).where(eq(s.users.id, a.userId));
+    await ctx.db.update(s.users).set({ mfaSecret: encryptField(ctx.config.fieldKeys, secret), mfaEnabled: false }).where(eq(s.users.id, a.userId));
     const uri = `otpauth://totp/Nakshatra:${encodeURIComponent(a.email)}?secret=${secret}&issuer=Nakshatra`;
     return { secret, otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri) };
   });
@@ -284,7 +284,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { code } = parse(z.object({ code: z.string() }), req.body);
     const [u] = await ctx.db.select().from(s.users).where(eq(s.users.id, a.userId));
-    if (!u.mfaSecret || !verifyTotp(decryptField(ctx.config.appSecret, u.mfaSecret), code)) throw badRequest('That code is not valid. Check the time on your device and try again.');
+    if (!u.mfaSecret || !verifyTotp(decryptField(ctx.config.fieldKeys, u.mfaSecret), code)) throw badRequest('That code is not valid. Check the time on your device and try again.');
     await ctx.db.update(s.users).set({ mfaEnabled: true }).where(eq(s.users.id, a.userId));
     await ctx.db.update(s.sessions).set({ mfaPassed: true }).where(eq(s.sessions.id, a.sessionId));
     const recoveryCodes = await issueRecoveryCodes(ctx, ctx.db, a.userId);
@@ -302,7 +302,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       await audit(ctx.db, { actorId: a.userId, action: 'auth.mfa_disable_failed', ip: req.ip, meta: { reason: 'password' } });
       throw unauthorized('Password is incorrect.');
     }
-    const disableTotpOk = !!u.mfaSecret && verifyTotp(decryptField(ctx.config.appSecret, u.mfaSecret), code);
+    const disableTotpOk = !!u.mfaSecret && verifyTotp(decryptField(ctx.config.fieldKeys, u.mfaSecret), code);
     if (u.mfaEnabled && !disableTotpOk && !(looksLikeRecoveryCode(code) && await consumeRecoveryCode(ctx, ctx.db, a.userId, code))) {
       await audit(ctx.db, { actorId: a.userId, action: 'auth.mfa_disable_failed', ip: req.ip, meta: { reason: 'code' } });
       throw new AppError(401, 'invalid_mfa', 'That authenticator code is not valid.');
@@ -320,7 +320,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req, { allowMfaPending: true });
     const { code } = parse(z.object({ code: z.string().max(40) }), req.body);
     const [u] = await ctx.db.select().from(s.users).where(eq(s.users.id, a.userId));
-    const totpOk = !!u.mfaSecret && verifyTotp(decryptField(ctx.config.appSecret, u.mfaSecret), code);
+    const totpOk = !!u.mfaSecret && verifyTotp(decryptField(ctx.config.fieldKeys, u.mfaSecret), code);
     const recoveryOk = !totpOk && looksLikeRecoveryCode(code) && await consumeRecoveryCode(ctx, ctx.db, a.userId, code);
     if (!totpOk && !recoveryOk) {
       await audit(ctx.db, { actorId: a.userId, action: 'auth.mfa_failed', ip: req.ip });
@@ -346,7 +346,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       await audit(ctx.db, { actorId: a.userId, action: 'auth.mfa_recovery_regen_failed', ip: req.ip, meta: { reason: 'password' } });
       throw unauthorized('Password is incorrect.');
     }
-    if (!verifyTotp(decryptField(ctx.config.appSecret, u.mfaSecret), code)) {
+    if (!verifyTotp(decryptField(ctx.config.fieldKeys, u.mfaSecret), code)) {
       await audit(ctx.db, { actorId: a.userId, action: 'auth.mfa_recovery_regen_failed', ip: req.ip, meta: { reason: 'code' } });
       throw new AppError(401, 'invalid_mfa', 'That authenticator code is not valid.');
     }

@@ -1,5 +1,5 @@
 import { post } from './api';
-import type { Precision } from '../components/BirthForm';
+import type { Precision, TimeStandard } from '../components/BirthForm';
 import type { Place } from '../components/PlaceSearch';
 
 /** Response of POST /discover/cosmic-id and GET /cosmic-id/me (see src/server/modules/discover.ts). */
@@ -37,7 +37,7 @@ export function publicEvent(name: FunnelEvent) {
 /** Birth details carried from the account-free preview into onboarding, in this tab only. */
 const PENDING_KEY = 'nk_pending_birth';
 export interface PendingBirth {
-  date: string; time: string | null; timePrecision: Precision;
+  date: string; time: string | null; timePrecision: Precision; timeStandard?: TimeStandard;
   place?: Place; manual?: { name: string; latitude: number; longitude: number };
 }
 export function savePendingBirth(v: PendingBirth) {

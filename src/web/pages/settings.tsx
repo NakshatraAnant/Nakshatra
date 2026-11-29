@@ -73,7 +73,7 @@ function BirthSettings() {
   const qc = useQueryClient();
   const toast = useToast();
   const { dateLocale } = useI18n();
-  const q = useQuery({ queryKey: ['birth-profile'], queryFn: () => get<{ birthProfile: { date: string; time: string | null; timePrecision: 'exact' | 'within_15m' | 'within_1h' | 'unknown'; placeName: string; latitude: number; longitude: number; timezone: string; utcOffsetMinutes: number; birthUtc: string; updatedAt: string } | null }>('birth-profile') });
+  const q = useQuery({ queryKey: ['birth-profile'], queryFn: () => get<{ birthProfile: { date: string; time: string | null; timePrecision: 'exact' | 'within_15m' | 'within_1h' | 'unknown'; timeStandard?: string; placeName: string; latitude: number; longitude: number; timezone: string; utcOffsetMinutes: number; birthUtc: string; updatedAt: string } | null }>('birth-profile') });
   const save = async (v: BirthValues) => {
     const r = await put<{ warnings: string[] }>('birth-profile', v);
     qc.invalidateQueries();
@@ -89,6 +89,7 @@ function BirthSettings() {
             <div className="flex justify-between"><dt className="text-fg-3">Time</dt><dd>{b.time ?? 'Unknown'} ({b.timePrecision.replace('_', ' ')})</dd></div>
             <div className="flex justify-between"><dt className="text-fg-3">Place</dt><dd className="text-right">{b.placeName}<br /><span className="text-xs text-fg-3 numeric">{b.latitude.toFixed(4)}°, {b.longitude.toFixed(4)}°</span></dd></div>
             <div className="flex justify-between"><dt className="text-fg-3">Time zone</dt><dd>{b.timezone} (UTC{b.utcOffsetMinutes >= 0 ? '+' : '−'}{Math.floor(Math.abs(b.utcOffsetMinutes) / 60)}:{String(Math.abs(b.utcOffsetMinutes) % 60).padStart(2, '0')} at birth)</dd></div>
+            {b.timeStandard && b.timeStandard !== 'zone' && <div className="flex justify-between"><dt className="text-fg-3">Clock used</dt><dd>{({ bombay: 'Bombay Time', calcutta: 'Calcutta Time', lmt: 'Local mean time' } as Record<string, string>)[b.timeStandard] ?? b.timeStandard}</dd></div>}
             <div className="flex justify-between"><dt className="text-fg-3">UTC moment</dt><dd className="numeric">{new Date(b.birthUtc).toISOString().replace('T', ' ').slice(0, 16)}</dd></div>
           </dl>
           <Notice tone="info" className="mt-4">These details are private. Changing them recalculates your charts; saved chart snapshots keep their original calculations.</Notice>

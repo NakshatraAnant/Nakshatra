@@ -188,7 +188,7 @@ export function Discover() {
   const save = () => {
     if (!last) return;
     savePendingBirth({
-      date: last.date, time: last.time, timePrecision: last.timePrecision,
+      date: last.date, time: last.time, timePrecision: last.timePrecision, timeStandard: last.timeStandard,
       ...(last.place.kind === 'manual' ? { manual: { name: last.place.name, latitude: last.place.latitude, longitude: last.place.longitude } } : { place: last.placeObject }),
     });
     publicEvent('cosmic_id_preview_signup_clicked');

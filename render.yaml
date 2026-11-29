@@ -26,6 +26,13 @@ services:
         value: info
       - key: APP_SECRET
         generateValue: true
+      # Short-lived signatures (ad click tokens, pen-name mute handles); rotating it only expires those.
+      - key: SESSION_SECRET
+        generateValue: true
+      # Optional: "v1:<base64 32-byte key>". Blank keeps the APP_SECRET-derived key. After setting or rotating,
+      # run scripts/reencrypt-fields.ts against DATABASE_URL, and keep APP_SECRET as it is.
+      - key: FIELD_ENCRYPTION_KEYS
+        sync: false
       # Supabase "Session pooler" connection string (IPv4, port 5432).
       - key: DATABASE_URL
         sync: false
@@ -53,7 +60,22 @@ services:
       - key: MAX_UPLOAD_MB
         value: "5"
       # The free instance's disk is wiped on restart, so uploads are stored in PostgreSQL instead.
+      # To use a bucket (Supabase Storage or R2), set STORAGE_DRIVER=s3 and the S3_* values in the dashboard.
       - key: STORAGE_DRIVER
         value: database
       - key: DATABASE_FILE_MAX_MB
         value: "5"
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      # The free instance sleeps when idle, and so does its scheduler. .github/workflows/cron.yml wakes it every
+      # 15 minutes; copy this value into the repository secret CRON_SECRET (and the site URL into CRON_URL).
+      - key: CRON_SECRET
+        generateValue: true

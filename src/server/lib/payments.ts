@@ -102,7 +102,7 @@ export async function processWebhook(ctx: Ctx, provider: string, rawBody: string
   let valid: boolean;
   let event: ProviderEvent & { providerPaymentId?: string; failureReason?: string };
   if (provider === 'dev_simulator' && ctx.config.PAYMENT_PROVIDER === 'dev_simulator' && !ctx.config.isProd) {
-    valid = Boolean(signature) && safeEqual(signWebhook(ctx.config.appSecret, rawBody), signature!);
+    valid = Boolean(signature) && safeEqual(signWebhook(ctx.config.sessionSecret, rawBody), signature!);
     try { event = JSON.parse(rawBody); } catch { throw badRequest('Malformed webhook body'); }
   } else if (provider === 'razorpay' && ctx.config.PAYMENT_PROVIDER === 'razorpay' && ctx.config.RAZORPAY_WEBHOOK_SECRET) {
     valid = verifyRazorpayWebhook(ctx.config.RAZORPAY_WEBHOOK_SECRET, rawBody, signature);
@@ -175,7 +175,7 @@ export async function simulateOutcome(ctx: Ctx, paymentId: string, userId: strin
   const [p] = await ctx.db.select().from(payments).where(and(eq(payments.id, paymentId), eq(payments.userId, userId)));
   if (!p) throw notFound('Payment');
   const body = JSON.stringify({ id: `evt_${randomToken(12)}`, type: `payment.${outcome}`, providerRef: p.providerRef! } satisfies ProviderEvent);
-  return processWebhook(ctx, 'dev_simulator', body, signWebhook(ctx.config.appSecret, body));
+  return processWebhook(ctx, 'dev_simulator', body, signWebhook(ctx.config.sessionSecret, body));
 }
 
 /** Requests a refund (state: requested). Approval and processing are separate, audited steps. */
@@ -212,7 +212,7 @@ export async function approveRefund(ctx: Ctx, refundId: string, adminId: string)
   await audit(ctx.db, { actorId: adminId, action: 'refund.approve', targetType: 'refund', targetId: r.id, meta: { amountPaise: r.amountPaise } });
   if (payment.provider === 'dev_simulator') {
     const body = JSON.stringify({ id: `evt_${randomToken(12)}`, type: 'refund.succeeded', providerRef: payment.providerRef!, refundId: r.id, amountPaise: r.amountPaise } satisfies ProviderEvent);
-    await processWebhook(ctx, 'dev_simulator', body, signWebhook(ctx.config.appSecret, body));
+    await processWebhook(ctx, 'dev_simulator', body, signWebhook(ctx.config.sessionSecret, body));
   }
   if (payment.provider === 'razorpay') {
     // Completion arrives via the signed refund.processed webhook; here we only ask Razorpay to start the refund.

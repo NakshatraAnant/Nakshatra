@@ -296,6 +296,17 @@ export const storedFiles = pgTable('stored_files', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Who is running the scheduled jobs right now. The in-process timer and POST /api/v1/internal/cron/tick both take this
+ * lease first, so passes never overlap across instances or with an external cron. An expired lease is free to take.
+ */
+export const schedulerLeases = pgTable('scheduler_leases', {
+  name: text('name').primaryKey(),
+  holder: text('holder').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  lastFinishedAt: timestamp('last_finished_at', { withTimezone: true }),
+});
+
 export const referrals = pgTable('referrals', {
   id: uuid('id').primaryKey().defaultRandom(),
   referrerId: uuid('referrer_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

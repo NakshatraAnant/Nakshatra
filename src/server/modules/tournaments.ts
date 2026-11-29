@@ -8,7 +8,7 @@ import { requireAuth, requireCapability } from '../lib/auth';
 import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
 import { notify } from '../lib/notify';
 import { blockedPhrases, screenText } from '../services/moderation';
-import { displayNames } from '../services/identity';
+import { displayNames, mutualFollowIds } from '../services/identity';
 import { seasonPointsFor, todaySeason } from '../services/progression';
 import { QUIZ_LIMITS as L, QuizError, publicQuestions, scoreQuiz, validateQuiz, type QuizDefinition } from '../../shared/quiz';
 import { SEASON_BY_KEY } from '../../shared/progression';
@@ -85,13 +85,11 @@ export async function tournamentRoutes(app: FastifyInstance, ctx: Ctx) {
     } else {
       invitees = [...new Set(body.inviteeIds)].filter((id) => id !== a.userId);
       if (!invitees.length) throw badRequest('Invite at least one person.');
-      // Only people you're connected with (an accepted follow either way), and never someone either of you blocked.
-      const linked = await db.select({ a: s.follows.followerId, b: s.follows.followeeId }).from(s.follows).where(and(eq(s.follows.status, 'accepted'),
-        or(and(eq(s.follows.followerId, a.userId), inArray(s.follows.followeeId, invitees)), and(eq(s.follows.followeeId, a.userId), inArray(s.follows.followerId, invitees)))));
-      const ok = new Set(linked.map((r) => (r.a === a.userId ? r.b : r.a)));
+      // Only people you're connected with (you follow each other), and never someone either of you blocked.
+      const ok = await mutualFollowIds(db, a.userId, invitees);
       const blocks = await db.select({ a: s.blocks.blockerId, b: s.blocks.blockedId }).from(s.blocks).where(or(eq(s.blocks.blockerId, a.userId), eq(s.blocks.blockedId, a.userId)));
       for (const r of blocks) ok.delete(r.a === a.userId ? r.b : r.a);
-      if (invitees.some((id) => !ok.has(id))) throw badRequest('You can only invite people you follow or who follow you.');
+      if (invitees.some((id) => !ok.has(id))) throw badRequest('You can only invite people you follow who follow you back.');
     }
 
     const t = await db.transaction(async (tx) => {
@@ -124,12 +122,10 @@ export async function tournamentRoutes(app: FastifyInstance, ctx: Ctx) {
     return { ok: true };
   });
 
-  /** People you can invite: an accepted follow in either direction, minus blocks. */
+  /** People you can invite: you follow each other, minus blocks. */
   app.get('/api/v1/play/tournaments/invitable', async (req) => {
     const a = requireAuth(req);
-    const rows = await db.select({ a: s.follows.followerId, b: s.follows.followeeId }).from(s.follows)
-      .where(and(eq(s.follows.status, 'accepted'), or(eq(s.follows.followerId, a.userId), eq(s.follows.followeeId, a.userId)))).limit(500);
-    const ids = new Set(rows.map((r) => (r.a === a.userId ? r.b : r.a)));
+    const ids = await mutualFollowIds(db, a.userId, undefined, 500);
     const blocks = await db.select({ a: s.blocks.blockerId, b: s.blocks.blockedId }).from(s.blocks).where(or(eq(s.blocks.blockerId, a.userId), eq(s.blocks.blockedId, a.userId)));
     for (const r of blocks) ids.delete(r.a === a.userId ? r.b : r.a);
     const names = await displayNames(db, [...ids]);

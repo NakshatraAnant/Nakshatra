@@ -16,8 +16,11 @@ describe('Close friends', () => {
     const stranger = await signup(t, 'Cf Stranger', { birth: false });
     await author.c.patch('/api/v1/profile', { visibility: 'public' });
     for (const u of [friend, follower]) await u.c.post(`/api/v1/follows/${author.userId}`);
+    await friend.c.patch('/api/v1/profile', { visibility: 'public' });
+    await author.c.post(`/api/v1/follows/${friend.userId}`); // friend and author follow each other; follower is one-way
 
     expect((await author.c.req('PUT', `/api/v1/close-friends/${stranger.userId}`, { on: true })).status).toBe(400); // not connected
+    expect((await author.c.req('PUT', `/api/v1/close-friends/${follower.userId}`, { on: true })).status).toBe(400); // a one-way follow is not a connection
     await author.c.put(`/api/v1/close-friends/${friend.userId}`, { on: true });
     const list = await author.c.get('/api/v1/close-friends');
     expect(list.people.find((p: { userId: string }) => p.userId === friend.userId).onList).toBe(true);

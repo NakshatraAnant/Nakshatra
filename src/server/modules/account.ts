@@ -8,6 +8,7 @@ import { QueryFlag, badRequest, likePattern, notFound, parse, unauthorized } fro
 import { requireAuth, SESSION_COOKIE } from '../lib/auth';
 import { decryptField, sha256, verifyPassword } from '../lib/crypto';
 import { NOTIFICATION_CATEGORIES } from '../lib/notify';
+import { S3Storage, s3OptionsOf } from '../lib/storage';
 import { textRelevance } from '../services/ranking';
 import { eventVisibleSql } from '../services/events';
 import { enabledModules } from '../services/modules';
@@ -133,7 +134,7 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
       referralsMade: await ctx.db.select({ status: s.referrals.status, createdAt: s.referrals.createdAt, decidedAt: s.referrals.decidedAt }).from(s.referrals).where(eq(s.referrals.referrerId, uid)),
       // Added features: everything you created or that is about you.
       yearCards: await ctx.db.select({ year: s.yearCards.year, facts: s.yearCards.facts, named: sql<boolean>`${s.yearCards.displayName} is not null`, views: s.yearCards.views, revokedAt: s.yearCards.revokedAt, createdAt: s.yearCards.createdAt }).from(s.yearCards).where(eq(s.yearCards.userId, uid)),
-      journal: (await ctx.db.select().from(s.journalEntries).where(eq(s.journalEntries.userId, uid))).map((e) => ({ date: e.localDate, prompt: e.promptKey, body: decryptField(ctx.config.appSecret, e.bodyEnc), createdAt: e.createdAt, updatedAt: e.updatedAt })),
+      journal: (await ctx.db.select().from(s.journalEntries).where(eq(s.journalEntries.userId, uid))).map((e) => ({ date: e.localDate, prompt: e.promptKey, body: decryptField(ctx.config.fieldKeys, e.bodyEnc), createdAt: e.createdAt, updatedAt: e.updatedAt })),
       vibeCheckins: await ctx.db.select({ date: s.vibeCheckins.localDate, mood: s.vibeCheckins.mood }).from(s.vibeCheckins).where(eq(s.vibeCheckins.userId, uid)),
       quizzesMade: await ctx.db.select().from(s.memberQuizzes).where(eq(s.memberQuizzes.authorId, uid)),
       quizAttempts: await ctx.db.select().from(s.memberQuizAttempts).where(eq(s.memberQuizAttempts.userId, uid)),
@@ -394,7 +395,11 @@ export async function deleteAccount(ctx: Ctx, userId: string, reason: string | n
     await track(tx, null, 'account_deleted', {});
     return { ...counts, retained: ['orders', 'payments', 'refunds', 'bookings (accounting records, pseudonymised)', 'security audit log entries'] };
   });
-  // Local-disk uploads are removed after the transaction commits (no-op for database storage).
+  // Disk and bucket copies are removed after the transaction commits (database copies went with it).
+  if (ctx.config.STORAGE_DRIVER === 's3') {
+    const bucket = new S3Storage(s3OptionsOf(ctx.config));
+    for (const p of diskFiles) await bucket.remove(p).catch((err) => ctx.log.error({ err }, 'could not delete an uploaded file from the bucket'));
+  }
   if (ctx.config.STORAGE_DRIVER === 'local') {
     const { rm } = await import('node:fs/promises');
     const { resolve, normalize } = await import('node:path');

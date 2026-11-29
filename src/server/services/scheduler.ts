@@ -2,6 +2,8 @@ import { DateTime } from 'luxon';
 import { and, eq, isNotNull, isNull, lt, lte, inArray, ne, or, sql } from 'drizzle-orm';
 import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
+import type { Executor } from '../db/client';
+import { randomToken } from '../lib/crypto';
 import { deliverOutbox, notify, type NotificationCategory } from '../lib/notify';
 import { expireGifts } from './gifts';
 import { materialiseAllSeries } from './circleSpaces';
@@ -116,13 +118,45 @@ export async function runRetention(ctx: Ctx, now = new Date()): Promise<number> 
   return n;
 }
 
+const LEASE = 'scheduled-jobs';
+/** Longer than any normal pass; a holder that crashed frees the lease after this. */
+export const LEASE_SECONDS = 600;
+
+/** Takes the scheduler lease if nobody holds an unexpired one. Uses the database clock, so instances agree on expiry. */
+export async function acquireSchedulerLease(db: Executor, holder: string, seconds = LEASE_SECONDS): Promise<boolean> {
+  const until = sql`now() + make_interval(secs => ${seconds})`;
+  const rows = await db.insert(s.schedulerLeases).values({ name: LEASE, holder, expiresAt: until })
+    .onConflictDoUpdate({ target: s.schedulerLeases.name, set: { holder, expiresAt: until }, setWhere: sql`${s.schedulerLeases.expiresAt} < now()` })
+    .returning({ holder: s.schedulerLeases.holder });
+  return rows[0]?.holder === holder;
+}
+
+export async function releaseSchedulerLease(db: Executor, holder: string): Promise<void> {
+  await db.update(s.schedulerLeases).set({ expiresAt: sql`now()`, lastFinishedAt: sql`now()` })
+    .where(and(eq(s.schedulerLeases.name, LEASE), eq(s.schedulerLeases.holder, holder)));
+}
+
+/**
+ * Runs the due jobs unless another pass holds the lease (another instance, the in-process timer or a cron call).
+ * Safe to call any number of times, concurrently or not: at most one pass runs, and every job is idempotent.
+ */
+export async function runScheduledJobsExclusive(ctx: Ctx, source: string, now?: Date): Promise<{ ran: false } | { ran: true; results: Record<string, number> }> {
+  const holder = `${source}:${randomToken(9)}`;
+  if (!(await acquireSchedulerLease(ctx.db, holder))) return { ran: false };
+  try {
+    return { ran: true, results: await runScheduledJobs(ctx, now) };
+  } finally {
+    await releaseSchedulerLease(ctx.db, holder).catch((err) => ctx.log.error({ err }, 'could not release the scheduler lease'));
+  }
+}
+
 /** Returns a stop function that resolves once a pass in progress has finished. */
 export function startScheduler(ctx: Ctx, intervalMs = 60000): () => Promise<void> {
   let current: Promise<unknown> | null = null;
-  // A pass slower than the interval must not overlap the next one.
+  // A pass slower than the interval must not overlap the next one, here or on another instance.
   const tick = () => {
     if (current) return;
-    current = runScheduledJobs(ctx).catch((err) => ctx.log.error({ err }, 'scheduled jobs failed')).finally(() => { current = null; });
+    current = runScheduledJobsExclusive(ctx, 'timer').catch((err) => ctx.log.error({ err }, 'scheduled jobs failed')).finally(() => { current = null; });
   };
   const handle = setInterval(tick, intervalMs);
   const first = setTimeout(tick, 5000);

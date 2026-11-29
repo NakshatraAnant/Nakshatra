@@ -103,6 +103,42 @@ describe('time-zone normalisation', () => {
     expect(() => normalizeBirth({ date: '2001-02-29', time: '10:00', timePrecision: 'exact', latitude: 0, longitude: 0, timezone: 'UTC' })).toThrow();
   });
 
+  it('reads pre-1956 Indian times as Bombay, Calcutta or local mean time when asked', () => {
+    const mumbai = { date: '1950-03-10', time: '10:00', timePrecision: 'exact' as const, latitude: 18.96, longitude: 72.82, timezone: 'Asia/Kolkata' };
+    // The tz database has IST for all of India; that stays the default.
+    expect(normalizeBirth(mumbai).utcOffsetMinutes).toBe(330);
+    expect(normalizeBirth({ ...mumbai, timeStandard: 'zone' }).utc.toISOString()).toBe('1950-03-10T04:30:00.000Z');
+
+    const bombay = normalizeBirth({ ...mumbai, timeStandard: 'bombay' });
+    expect(bombay.utc.toISOString()).toBe('1950-03-10T05:09:00.000Z'); // 10:00 − 4:51
+    expect(bombay.utcOffsetMinutes).toBe(291);
+    expect(bombay.warnings.join(' ')).toMatch(/Bombay Time \(UTC\+04:51\) instead of Asia\/Kolkata \(UTC\+05:30\)/);
+
+    const calcutta = normalizeBirth({ date: '1940-01-15', time: '06:00', timePrecision: 'exact', latitude: 22.57, longitude: 88.36, timezone: 'Asia/Kolkata', timeStandard: 'calcutta' });
+    expect(calcutta.utc.toISOString()).toBe('1940-01-15T00:06:40.000Z'); // 06:00 − 5:53:20
+    expect(calcutta.utcOffsetMinutes).toBe(353);
+    expect(calcutta.warnings.join(' ')).toMatch(/Calcutta Time \(UTC\+05:53:20\)/);
+
+    // Local mean time: longitude / 15 hours. Jaipur 75.79° E → +5:03:10.
+    const lmt = normalizeBirth({ date: '1920-07-01', time: '12:00', timePrecision: 'exact', latitude: 26.91, longitude: 75.79, timezone: 'Asia/Kolkata', timeStandard: 'lmt' });
+    expect(lmt.utc.toISOString()).toBe('1920-07-01T06:56:50.000Z');
+    expect(lmt.warnings.join(' ')).toMatch(/local mean time \(UTC\+05:03:10\)/);
+    // West of Greenwich the offset is negative.
+    const west = normalizeBirth({ date: '1900-01-01', time: '12:00', timePrecision: 'exact', latitude: 51.5, longitude: -4.25, timezone: 'Europe/London', timeStandard: 'lmt' });
+    expect(west.utc.toISOString()).toBe('1900-01-01T12:17:00.000Z');
+
+    // Unknown times still use noon on the chosen clock.
+    expect(normalizeBirth({ ...mumbai, time: null, timePrecision: 'unknown', timeStandard: 'bombay' }).utc.toISOString()).toBe('1950-03-10T07:09:00.000Z');
+  });
+
+  it('refuses the old Indian clocks for births from 1956 on, and unknown standards', () => {
+    const base = { time: '10:00', timePrecision: 'exact' as const, latitude: 18.96, longitude: 72.82, timezone: 'Asia/Kolkata' };
+    expect(() => normalizeBirth({ ...base, date: '1955-12-31', timeStandard: 'bombay' })).not.toThrow();
+    expect(() => normalizeBirth({ ...base, date: '1956-01-01', timeStandard: 'bombay' })).toThrow(/before 1956/);
+    expect(() => normalizeBirth({ ...base, date: '1990-05-01', timeStandard: 'lmt' })).toThrow(/before 1956/);
+    expect(() => normalizeBirth({ ...base, date: '1950-05-01', timeStandard: 'madras' as never })).toThrow(/Unknown time standard/);
+  });
+
   it('marks unknown time as assumed noon with a 12-hour uncertainty window', () => {
     const n = normalizeBirth({ date: '1990-01-01', time: null, timePrecision: 'unknown', latitude: 19.07, longitude: 72.87, timezone: 'Asia/Kolkata' });
     expect(n.timeAssumed).toBe(true);

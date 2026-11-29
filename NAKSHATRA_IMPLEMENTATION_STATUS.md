@@ -2,6 +2,24 @@
 
 _Checkpoint: 2026-10-25. Source of truth for resuming work. Verify against the working tree before trusting it._
 
+## Update 2026-11-30
+- Checks run on 2026-11-30 with no APP_ORIGIN and no local .env (Vitest now skips .env): `npm run typecheck` ✅, `npm run lint` ✅, `npx vitest run` ✅ **482/482** (74 files). PostgreSQL in CI (`.github/workflows/ci.yml`) has not run yet.
+- Connections are mutual follows (or an active Bond). Approved followers still open a private profile, but not its connection-only fields.
+- Pre-1956 Indian birth times: `timeStandard` zone | bombay | calcutta | lmt (migration 0030).
+- External cron `POST /api/v1/internal/cron/tick` with a scheduler lease (migration 0031), called by `.github/workflows/cron.yml`.
+- `STORAGE_DRIVER=s3`.
+- Field-encryption key rotation: `scripts/reencrypt-fields.ts`.
+- New env vars:
+
+  | Variable | Purpose |
+  |---|---|
+  | `FIELD_ENCRYPTION_KEYS` | `v2:<b64>,v1:<b64>`; the first encrypts. Unset = APP_SECRET key |
+  | `SESSION_SECRET` | Optional; falls back to APP_SECRET |
+  | `CRON_SECRET` | Unset = cron endpoint off |
+  | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PREFIX` | Bucket for `STORAGE_DRIVER=s3` |
+
+- GitHub repository secrets for the cron workflow: `CRON_URL`, `CRON_SECRET`.
+
 ## Current phase
 Phases 0–9 are complete for this environment. The remaining items are external blockers and post-launch measurement.
 
