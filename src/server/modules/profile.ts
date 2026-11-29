@@ -261,7 +261,13 @@ export async function profileRoutes(app: FastifyInstance, ctx: Ctx) {
     if (viewerId && (await isBlockedEitherWay(ctx.db, viewerId, ownerId))) throw notFound('Profile');
     const viewer = await relationOf(ctx.db, viewerId, ownerId);
     const vis = { ...DEFAULT_FIELD_VISIBILITY, ...(p.profiles.fieldVisibility as Record<string, FieldVis>) };
-    const limited = p.profiles.visibility === 'private' && viewer === 'public';
+    let followState: string | null = null;
+    if (viewerId && viewerId !== ownerId) {
+      const [f] = await ctx.db.select().from(s.follows).where(and(eq(s.follows.followerId, viewerId), eq(s.follows.followeeId, ownerId)));
+      followState = f?.status ?? 'none';
+    }
+    // A private profile opens to connections and to followers the owner approved; connection-only fields still need a mutual follow.
+    const limited = p.profiles.visibility === 'private' && viewer === 'public' && followState !== 'accepted';
     // Counts that someone viewed a profile; who was viewed is never recorded.
     if (viewerId && viewer !== 'self') await track(ctx.db, viewerId, 'profile_viewed');
     const base = {
@@ -275,11 +281,6 @@ export async function profileRoutes(app: FastifyInstance, ctx: Ctx) {
       ? (await ctx.db.select().from(s.userAchievements).where(eq(s.userAchievements.userId, ownerId))).map((r) => r.achievementKey) : [];
     const followers = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.follows).where(and(eq(s.follows.followeeId, ownerId), eq(s.follows.status, 'accepted')));
     const following = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.follows).where(and(eq(s.follows.followerId, ownerId), eq(s.follows.status, 'accepted')));
-    let followState: string | null = null;
-    if (viewerId && viewerId !== ownerId) {
-      const [f] = await ctx.db.select().from(s.follows).where(and(eq(s.follows.followerId, viewerId), eq(s.follows.followeeId, ownerId)));
-      followState = f?.status ?? 'none';
-    }
     return {
       profile: {
         ...base,

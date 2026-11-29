@@ -174,7 +174,10 @@ export async function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!p) throw notFound('Profile');
     const prof = p.profiles;
     const viewer = await relationOf(ctx.db, viewerId, prof.userId);
-    if (viewer !== 'self' && prof.visibility !== 'public' && viewer !== 'connection') throw notFound('Profile');
+    // A private profile opens to connections and to followers the owner approved; 'connections' fields still need a mutual follow.
+    const approvedFollower = viewer === 'public' && !!viewerId && (await ctx.db.select({ id: s.follows.followerId }).from(s.follows)
+      .where(and(eq(s.follows.followerId, viewerId), eq(s.follows.followeeId, prof.userId), eq(s.follows.status, 'accepted')))).length > 0;
+    if (viewer !== 'self' && prof.visibility !== 'public' && viewer !== 'connection' && !approvedFollower) throw notFound('Profile');
     const fv = (prof.fieldVisibility ?? {}) as Record<string, Vis>;
     const show = (k: keyof typeof IDENTITY_FIELDS) => { const v = fv[k] ?? IDENTITY_FIELDS[k]; return viewer === 'self' || v === 'public' || (v === 'connections' && viewer === 'connection'); };
     const [latest] = show('persona') ? await ctx.db.select().from(s.assessmentResults).where(eq(s.assessmentResults.userId, prof.userId)).orderBy(desc(s.assessmentResults.createdAt)).limit(1) : [];

@@ -7,7 +7,7 @@ import { requireAuth } from '../lib/auth';
 import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
 import { notify } from '../lib/notify';
 import { blockedPhrases, screenText } from '../services/moderation';
-import { displayNames, isBlockedEitherWay, relationOf } from '../services/identity';
+import { displayNames, isBlockedEitherWay, mutualFollowIds, relationOf } from '../services/identity';
 import { COLLAB_RULES as R, composeCollab } from '../../shared/collab';
 
 /**
@@ -58,11 +58,10 @@ export async function collabRoutes(app: FastifyInstance, ctx: Ctx) {
     return { collabs: await Promise.all(rows.map((r) => view(r.id, a.userId))), rules: R };
   });
 
-  /** People the owner may invite: accepted follows in either direction, minus blocks. */
+  /** People the owner may invite: connections (you follow each other), minus blocks. */
   app.get('/api/v1/collabs/invitable', async (req) => {
     const a = requireAuth(req);
-    const f = await db.select().from(s.follows).where(and(eq(s.follows.status, 'accepted'), or(eq(s.follows.followerId, a.userId), eq(s.follows.followeeId, a.userId))));
-    const ids = [...new Set(f.map((x) => (x.followerId === a.userId ? x.followeeId : x.followerId)))].slice(0, 100);
+    const ids = [...(await mutualFollowIds(db, a.userId))].slice(0, 100);
     const names = await displayNames(db, ids);
     const people = [];
     for (const uid of ids) if (!(await isBlockedEitherWay(db, a.userId, uid)) && names.get(uid)) people.push({ userId: uid, name: names.get(uid)!.displayName, handle: names.get(uid)!.handle });
@@ -100,7 +99,7 @@ export async function collabRoutes(app: FastifyInstance, ctx: Ctx) {
     draftOnly(c);
     const { userId } = parse(z.object({ userId: z.uuid() }), req.body);
     if (userId === a.userId) throw badRequest('You are already in it.');
-    if ((await relationOf(db, a.userId, userId)) !== 'connection' || (await isBlockedEitherWay(db, a.userId, userId))) throw forbidden('You can invite people you follow or who follow you.');
+    if ((await relationOf(db, a.userId, userId)) !== 'connection' || (await isBlockedEitherWay(db, a.userId, userId))) throw forbidden('You can invite people you follow who follow you back.');
     const active = members.filter((m) => m.status === 'invited' || m.status === 'accepted');
     const existing = members.find((m) => m.userId === userId);
     if (existing && (existing.status === 'invited' || existing.status === 'accepted')) throw conflict('They are already invited.');

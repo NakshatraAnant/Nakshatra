@@ -131,7 +131,7 @@ export function CloseFriendsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader kicker="You" title="Close friends" subtitle="Post to just these people by choosing “Close friends” when you share. Nobody is told when you add or remove them." />
-      <QueryState q={q} empty={(d) => (!d.people.length ? <EmptyState icon="users" title="No connections yet" body="Follow people (or have them follow you) and they’ll show up here." action={<ButtonLink to="/explore" size="sm">Find people</ButtonLink>} /> : null)}>{(d) => (
+      <QueryState q={q} empty={(d) => (!d.people.length ? <EmptyState icon="users" title="No connections yet" body="People you follow who follow you back show up here." action={<ButtonLink to="/explore" size="sm">Find people</ButtonLink>} /> : null)}>{(d) => (
         <Card className="space-y-3">
           <p className="text-sm text-fg-2"><strong className="text-fg">{d.count}</strong> of up to {d.max} on your list</p>
           <Input aria-label="Search your connections" placeholder="Search" value={filter} onChange={(e) => setFilter(e.target.value)} />

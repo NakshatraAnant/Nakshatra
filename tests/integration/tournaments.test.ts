@@ -27,7 +27,11 @@ describe('Tournaments', () => {
     const p3 = await signup(t, 'Tour Cyrus', { birth: false });
     const stranger = await signup(t, 'Tour Stranger', { birth: false });
     await host.c.patch('/api/v1/profile', { visibility: 'public' });
-    for (const p of [p1, p2, p3]) await p.c.post(`/api/v1/follows/${host.userId}`);
+    for (const p of [p1, p2, p3]) { await p.c.post(`/api/v1/follows/${host.userId}`); await p.c.patch('/api/v1/profile', { visibility: 'public' }); await host.c.post(`/api/v1/follows/${p.userId}`); }
+    const fan = await signup(t, 'Tour Fan', { birth: false });
+    await fan.c.post(`/api/v1/follows/${host.userId}`); // one-way: cannot be invited
+    expect((await host.c.req('POST', '/api/v1/play/tournaments', { title: 'Quick fire', questions, access: 'invite', inviteeIds: [fan.userId], closesAt: inHours(24) })).status).toBe(400);
+    expect((await host.c.get('/api/v1/play/tournaments/invitable')).people.map((p: { userId: string }) => p.userId).sort()).toEqual([p1.userId, p2.userId, p3.userId].sort());
 
     expect((await host.c.req('POST', '/api/v1/play/tournaments', { title: 'Quick fire', questions, access: 'invite', inviteeIds: [stranger.userId], closesAt: inHours(24) })).status).toBe(400);
     expect((await host.c.req('POST', '/api/v1/play/tournaments', { title: 'Too short', questions, access: 'invite', inviteeIds: [p1.userId], closesAt: inHours(0.1) })).status).toBe(400);

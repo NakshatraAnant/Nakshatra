@@ -41,15 +41,25 @@ export async function isBlockedEitherWay(db: Executor, a: string, b: string): Pr
   return rows.length > 0;
 }
 
-/** Connection = accepted follow in either direction, or an active mutual Bond. */
+/**
+ * People with an accepted follow in both directions with userId (optionally only among `among`). A one-way follow is
+ * not a connection: following someone must not unlock their connection-only fields or skip their message requests.
+ */
+export async function mutualFollowIds(db: Executor, userId: string, among?: string[], limit = 1000): Promise<Set<string>> {
+  if (among && !among.length) return new Set();
+  const out = await db.select({ id: s.follows.followeeId }).from(s.follows)
+    .where(and(eq(s.follows.status, 'accepted'), eq(s.follows.followerId, userId), among ? inArray(s.follows.followeeId, among) : undefined)).limit(limit);
+  if (!out.length) return new Set();
+  const back = await db.select({ id: s.follows.followerId }).from(s.follows)
+    .where(and(eq(s.follows.status, 'accepted'), eq(s.follows.followeeId, userId), inArray(s.follows.followerId, out.map((r) => r.id))));
+  return new Set(back.map((r) => r.id));
+}
+
+/** Connection = accepted follows in both directions (mutual), or an active Bond (which both people agreed to). */
 export async function relationOf(db: Executor, viewerId: string | null, ownerId: string): Promise<Viewer> {
   if (!viewerId) return 'public';
   if (viewerId === ownerId) return 'self';
-  const f = await db.select().from(s.follows).where(and(eq(s.follows.status, 'accepted'), or(
-    and(eq(s.follows.followerId, viewerId), eq(s.follows.followeeId, ownerId)),
-    and(eq(s.follows.followerId, ownerId), eq(s.follows.followeeId, viewerId)),
-  )));
-  if (f.length) return 'connection';
+  if ((await mutualFollowIds(db, viewerId, [ownerId])).size) return 'connection';
   const b = await db.select({ id: s.bonds.id }).from(s.bonds).where(and(eq(s.bonds.status, 'active'), isNull(s.bonds.deletedAt), or(
     and(eq(s.bonds.ownerId, viewerId), eq(s.bonds.partnerUserId, ownerId)),
     and(eq(s.bonds.ownerId, ownerId), eq(s.bonds.partnerUserId, viewerId)),

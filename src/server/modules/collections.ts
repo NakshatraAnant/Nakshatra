@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
@@ -7,7 +7,7 @@ import { track } from '../lib/context';
 import { requireAuth } from '../lib/auth';
 import { badRequest, conflict, notFound, parse } from '../lib/http';
 import { blockedPhrases, screenText } from '../services/moderation';
-import { displayNames, isBlockedEitherWay, relationOf } from '../services/identity';
+import { displayNames, isBlockedEitherWay, mutualFollowIds, relationOf } from '../services/identity';
 import { canViewPost, hydratePosts } from './social';
 
 export const CLOSE_FRIENDS_MAX = 150;
@@ -19,13 +19,12 @@ export async function collectionRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /* ---------------- Close friends ---------------- */
 
-  /** People you're connected with (an accepted follow either way), marked if they're on your list. */
+  /** People you're connected with (you follow each other), marked if they're on your list. */
   app.get('/api/v1/close-friends', async (req) => {
     const a = requireAuth(req);
-    const links = await db.select({ a: s.follows.followerId, b: s.follows.followeeId }).from(s.follows)
-      .where(and(eq(s.follows.status, 'accepted'), or(eq(s.follows.followerId, a.userId), eq(s.follows.followeeId, a.userId)))).limit(1000);
+    const links = await mutualFollowIds(db, a.userId);
     const listed = (await db.select({ f: s.closeFriends.friendId }).from(s.closeFriends).where(eq(s.closeFriends.ownerId, a.userId))).map((r) => r.f);
-    const ids = [...new Set([...links.map((r) => (r.a === a.userId ? r.b : r.a)), ...listed])];
+    const ids = [...new Set([...links, ...listed])];
     const names = await displayNames(db, ids);
     const people = ids.map((id) => ({ userId: id, name: names.get(id)?.displayName ?? 'Member', handle: names.get(id)?.handle ?? null, avatarUrl: names.get(id)?.avatarUrl ?? null, onList: listed.includes(id) }))
       .sort((x, y) => Number(y.onList) - Number(x.onList) || x.name.localeCompare(y.name));
@@ -43,8 +42,7 @@ export async function collectionRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     if (userId === a.userId) throw badRequest('You’re always on your own list.');
     if (await isBlockedEitherWay(db, a.userId, userId)) throw notFound('Member');
-    const [link] = await db.select().from(s.follows).where(and(eq(s.follows.status, 'accepted'), or(and(eq(s.follows.followerId, a.userId), eq(s.follows.followeeId, userId)), and(eq(s.follows.followerId, userId), eq(s.follows.followeeId, a.userId)))));
-    if (!link) throw badRequest('Add people you follow or who follow you.');
+    if (!(await mutualFollowIds(db, a.userId, [userId])).size) throw badRequest('Add people you follow who follow you back.');
     const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.closeFriends).where(eq(s.closeFriends.ownerId, a.userId));
     if (n >= CLOSE_FRIENDS_MAX) throw conflict(`Close friends is limited to ${CLOSE_FRIENDS_MAX} people.`);
     await db.insert(s.closeFriends).values({ ownerId: a.userId, friendId: userId }).onConflictDoNothing();
