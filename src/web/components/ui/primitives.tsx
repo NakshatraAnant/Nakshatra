@@ -11,13 +11,15 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'subtle';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-ink hover:bg-accent-strong shadow-[0_8px_24px_-12px_rgb(217_178_111/0.7)]',
-  secondary: 'bg-surface-2 text-fg border border-line-strong hover:bg-surface-3',
+  primary: 'bg-accent text-accent-ink hover:bg-accent-strong',
+  secondary: 'bg-transparent text-fg border border-line-strong hover:bg-surface-2 hover:border-fg-3',
   ghost: 'bg-transparent text-fg-2 hover:text-fg hover:bg-surface-2',
   subtle: 'bg-surface-2 text-fg-2 hover:text-fg',
   danger: 'bg-danger/15 text-danger border border-danger/40 hover:bg-danger/25',
 };
-const SIZES: Record<Size, string> = { sm: 'h-9 px-3 text-sm gap-1.5', md: 'h-11 px-4 text-[15px] gap-2', lg: 'h-12 px-6 text-base gap-2' };
+const SIZES: Record<Size, string> = { sm: 'h-9 px-4 text-sm gap-1.5', md: 'h-11 px-5 text-[15px] gap-2', lg: 'h-13 px-7 text-[17px] gap-2' };
+/* Buttons are pills (the ring of the mark); containers keep the corner radius. */
+const BUTTON_BASE = 'inline-flex items-center justify-center rounded-full font-semibold transition-colors duration-150 select-none';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -34,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cx('inline-flex items-center justify-center rounded-[var(--radius-md)] font-semibold transition-colors duration-150 disabled:opacity-55 disabled:cursor-not-allowed select-none', VARIANTS[variant], SIZES[size], block && 'w-full', className)}
+      className={cx(BUTTON_BASE, 'disabled:opacity-55 disabled:cursor-not-allowed', VARIANTS[variant], SIZES[size], block && 'w-full', className)}
       {...rest}
     >
       {loading ? <Spinner size={16} /> : icon ? <Icon name={icon} size={size === 'sm' ? 16 : 18} /> : null}
@@ -45,7 +47,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
 export function ButtonLink({ to, variant = 'primary', size = 'md', icon, className, children, block }: { to: string; variant?: Variant; size?: Size; icon?: IconName; className?: string; children: ReactNode; block?: boolean }) {
   return (
-    <Link to={to} className={cx('inline-flex items-center justify-center rounded-[var(--radius-md)] font-semibold transition-colors duration-150', VARIANTS[variant], SIZES[size], block && 'w-full', className)}>
+    <Link to={to} className={cx(BUTTON_BASE, VARIANTS[variant], SIZES[size], block && 'w-full', className)}>
       {icon && <Icon name={icon} size={size === 'sm' ? 16 : 18} />}
       {children}
     </Link>
@@ -88,7 +90,7 @@ export function Field({ label, hint, error, children, required, className }: Fie
   );
 }
 
-const inputBase = 'w-full rounded-[var(--radius-sm)] bg-surface-2 border border-line text-fg placeholder:text-fg-3 px-3.5 transition-colors focus:border-accent/70 aria-[invalid=true]:border-danger';
+const inputBase = 'w-full rounded-[var(--radius-md)] bg-canvas border border-line-strong text-fg text-[16px] placeholder:text-fg-3 px-4 transition-colors hover:border-fg-3 focus:border-accent aria-[invalid=true]:border-danger';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return <input ref={ref} className={cx(inputBase, 'h-11', className)} {...rest} />;
@@ -173,8 +175,8 @@ export function SectionTitle({ title, kicker, action, as: As = 'h2' }: { title: 
   return (
     <div className="flex items-end justify-between gap-4 mb-4">
       <div>
-        {kicker && <p className="eyebrow font-semibold mb-1">{kicker}</p>}
-        <As className={cx('font-display text-fg', As === 'h1' ? 'text-4xl md:text-5xl' : As === 'h2' ? 'text-2xl md:text-[28px]' : 'text-xl')}>{title}</As>
+        {kicker && <p className="eyebrow mb-1">{kicker}</p>}
+        <As className={cx('font-display text-fg', As === 'h1' ? 'text-[40px] md:text-[52px]' : As === 'h2' ? 'text-[26px] md:text-[30px]' : 'text-[22px]')}>{title}</As>
       </div>
       {action}
     </div>
@@ -183,11 +185,11 @@ export function SectionTitle({ title, kicker, action, as: As = 'h2' }: { title: 
 
 export function PageHeader({ title, subtitle, kicker, actions }: { title: ReactNode; subtitle?: ReactNode; kicker?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between rise-in">
+    <header className="mb-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
       <div className="max-w-2xl">
-        {kicker && <p className="eyebrow font-semibold mb-2">{kicker}</p>}
-        <h1 className="font-display text-4xl md:text-5xl leading-[1.05] text-fg">{title}</h1>
-        {subtitle && <p className="mt-3 text-fg-2 text-[15px] leading-relaxed">{subtitle}</p>}
+        {kicker && <p className="eyebrow mb-2">{kicker}</p>}
+        <h1 className="font-display text-[40px] leading-[1.04] text-fg md:text-[56px]">{title}</h1>
+        {subtitle && <p className="mt-3 max-w-[62ch] text-[17px] leading-relaxed text-fg-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
@@ -197,7 +199,7 @@ export function PageHeader({ title, subtitle, kicker, actions }: { title: ReactN
 export function Kv({ k, v, className }: { k: ReactNode; v: ReactNode; className?: string }) {
   return (
     <div className={cx('flex flex-col', className)}>
-      <dt className="eyebrow">{k}</dt>
+      <dt className="text-[13px] text-fg-3">{k}</dt>
       <dd className="text-fg mt-0.5">{v}</dd>
     </div>
   );

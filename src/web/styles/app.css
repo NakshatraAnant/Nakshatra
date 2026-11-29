@@ -1,17 +1,25 @@
 @import 'tailwindcss';
 
 /*
- * Nakshatra design tokens — "Ink & Ember" (docs/visual-system/). Semantic roles map to raw
- * palette values per theme. Dark ink is the signature default; light ("paper") follows user preference.
- * Ember is the one accent: primary actions, focus, live and earned moments.
+ * Nakshatra design tokens — "Neel & Kora" (an evolution of Ink & Ember, docs/visual-system/).
+ * Neel is indigo night, the colour of indigo dye; kora is unbleached cotton. Dark neel is the default; the light
+ * scheme is a pale indigo wash with indigo text, like a block print. Ember stays the one action colour.
+ * Type: Tiro Devanagari Hindi for display, Mukta for interface. Both set Latin and Devanagari alike.
  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 @theme {
-  --font-display: 'Instrument Serif', 'Times New Roman', serif;
-  --font-sans: 'Hanken Grotesk', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Tiro Devanagari Hindi', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Mukta', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --font-deva: 'Noto Sans Devanagari', 'Hanken Grotesk', sans-serif;
+  --font-deva: 'Mukta', system-ui, sans-serif;
+
+  /* Neel & Kora */
+  --color-neel-950: #0f1230;
+  --color-neel-900: #151939;
+  --color-neel-800: #1c2048;
+  --color-neel-700: #252a5a;
+  --color-kora: #efe8da;
 
   /* Ink & Ember palette */
   --color-ink-x950: #0a0c12;
@@ -55,11 +63,12 @@
   --radius-xs: 6px;
   --radius-sm: 10px;
   --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
+  --radius-lg: 22px;
+  --radius-xl: 32px;
 
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.18), 0 8px 24px -12px rgb(0 0 0 / 0.45);
-  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.2), 0 24px 48px -20px rgb(0 0 0 / 0.6);
+  /* Depth comes from surface steps and hairlines, not drop shadows; lift is for overlays only. */
+  --shadow-soft: none;
+  --shadow-lift: 0 24px 60px -24px rgb(5 6 24 / 0.7);
 
   --ease-orbit: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
@@ -107,19 +116,19 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: var(--color-ink-x950);
-  --bg-deep: #07080d;
-  --surface: var(--color-ink-x900);
-  --surface-2: var(--color-ink-x800);
-  --surface-3: var(--color-ink-x700);
-  --line: rgb(242 236 225 / 0.08);
-  --line-strong: rgb(242 236 225 / 0.18);
-  --text: var(--color-bone);
-  --text-2: #cfc8bb; /* between bone and mute for secondary copy */
-  --text-3: var(--color-mute);
+  --bg: var(--color-neel-950);
+  --bg-deep: #0b0d26;
+  --surface: var(--color-neel-900);
+  --surface-2: var(--color-neel-800);
+  --surface-3: var(--color-neel-700);
+  --line: rgb(239 232 218 / 0.09);
+  --line-strong: rgb(239 232 218 / 0.2);
+  --text: var(--color-kora);
+  --text-2: #cfc8d8;
+  --text-3: #a29ebd;
   --accent: var(--color-ember);
   --accent-strong: #f6a26a;
-  --accent-ink: var(--color-ink-x950);
+  --accent-ink: var(--color-neel-950);
   --violet: #afacff;
   --celestial: #69c1fc;
   --success: #7ccd8e;
@@ -135,20 +144,20 @@
 
 [data-theme='light'] {
   color-scheme: light;
-  --bg: var(--color-paper);
-  --bg-deep: #ede6d8;
-  --surface: #fbf8f2;
-  --surface-2: #f0e9dc;
-  --surface-3: #e6ddcc;
-  --line: rgb(20 22 29 / 0.1);
-  --line-strong: rgb(20 22 29 / 0.22);
-  --text: #14161d;
-  --text-2: #363944;
-  --text-3: #5b5d66;
+  --bg: #eceef6;
+  --bg-deep: #e2e5f1;
+  --surface: #f8f9fd;
+  --surface-2: #e2e5f1;
+  --surface-3: #d5d9ea;
+  --line: rgb(22 26 67 / 0.12);
+  --line-strong: rgb(22 26 67 / 0.26);
+  --text: #161a43;
+  --text-2: #343964;
+  --text-3: #4c517e;
   /* Ember on paper, darkened from ember-deep so text and 15% tinted badges keep ≥ 4.5:1. */
   --accent: #9a4410;
   --accent-strong: #7d360b;
-  --accent-ink: #fbf8f2;
+  --accent-ink: #f8f9fd;
   --violet: #5d4bb0;
   --celestial: #225585;
   --success: #22603f;
@@ -166,6 +175,8 @@ html {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  /* Mukta sits small on its body: a slightly larger base reads like 15px elsewhere. */
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   font-feature-settings: 'tnum' 0;
@@ -174,9 +185,7 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  /* One soft indigo glow at most (style guide): no purple gradients. */
-  background: radial-gradient(1100px 520px at 15% -12%, rgb(60 68 141 / 0.14), transparent 62%), var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
 }
 
 [data-theme='light'] body {
@@ -185,11 +194,12 @@ body {
 
 :lang(hi) body, .deva { font-family: var(--font-deva); }
 
-/* Instrument Serif is for 24px and up; smaller text uses Hanken Grotesk. */
-.font-display { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; }
+/* Tiro is for 22px and up; smaller text uses Mukta. Its wide, calligraphic letters need tighter leading and a
+   little negative tracking at display sizes. */
+.font-display { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.015em; line-height: 1.08; font-kerning: normal; }
 .font-mono { font-family: var(--font-mono); }
-/* Mono eyebrow labels above headlines: 11px, uppercase, +0.12em, mute. */
-.eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 500; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+/* Context labels: plain sentence case in the interface face. They name where you are, never decorate. */
+.eyebrow { font-family: var(--font-sans); font-size: 14px; font-weight: 500; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--text-3); }
 .text-pretty { text-wrap: pretty; }
 .numeric { font-variant-numeric: tabular-nums; }
 
@@ -200,6 +210,8 @@ body {
 }
 
 ::selection { background: rgb(243 140 72 / 0.35); }
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -217,15 +229,17 @@ body {
 /* Fine orbital hairline used as a structural motif. */
 .orbit-rule {
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+  background: var(--line);
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
 }
+/* Links built as cards say they are clickable through the border, not by moving. */
+a.card { transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease; }
+a.card:hover { border-color: var(--line-strong); background: var(--surface-2); }
 
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
@@ -243,7 +257,7 @@ body {
 /* Respect safe areas on mobile for the bottom navigation. */
 .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 
-dialog::backdrop { background: rgb(7 8 26 / 0.65); backdrop-filter: blur(4px); }
+dialog::backdrop { background: rgb(11 13 38 / 0.72); }
 
 /* Grid items default to min-width:auto, so a wide child (e.g. a horizontally scrolling table) would widen the
    whole column and overflow the page on phones. Let grid children shrink; inner wrappers scroll instead. */
@@ -293,8 +307,8 @@ dialog::backdrop { background: rgb(7 8 26 / 0.65); backdrop-filter: blur(4px); }
 .art-responsive { width: 100%; height: 100%; object-fit: cover; object-position: var(--pos-p); }
 @media (min-width: 768px) { .art-responsive { object-position: var(--pos-l); } }
 /* Text over artwork sits on a scrim (gradient.scrimLeft / scrimBottom). */
-.scrim-left { background: linear-gradient(90deg, rgb(10 12 18 / 0.92) 0%, rgb(10 12 18 / 0.7) 38%, rgb(10 12 18 / 0) 70%); }
-.scrim-bottom { background: linear-gradient(0deg, rgb(15 18 26 / 0.95) 0%, rgb(15 18 26 / 0.6) 45%, rgb(15 18 26 / 0) 75%); }
+.scrim-left { background: linear-gradient(90deg, rgb(15 18 48 / 0.94) 0%, rgb(15 18 48 / 0.72) 38%, rgb(15 18 48 / 0) 70%); }
+.scrim-bottom { background: linear-gradient(0deg, rgb(15 18 48 / 0.95) 0%, rgb(15 18 48 / 0.6) 45%, rgb(15 18 48 / 0) 75%); }
 /* Locked earned rewards: grayscale + low opacity (component-specifications.md). */
 .locked-art { filter: grayscale(1); opacity: 0.35; }
 /* Motion tokens from motion-guidelines.md. */
@@ -352,6 +366,16 @@ dialog::backdrop { background: rgb(7 8 26 / 0.65); backdrop-filter: blur(4px); }
   html:not([data-motion='reduced']) .m-hover:hover { transform: translateY(-2px); }
   html:not([data-motion='reduced']) .quest-ring { animation: m-ring 1.8s var(--ease-standard) infinite; }
 }
+
+/* ---------------- Landing constellation ----------------
+   The 24 archetypes as one sky: lines draw in, then each sigil appears along them. The page's one entrance moment. */
+@keyframes sky-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sky-star { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduced']) .sky-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sky-line 900ms var(--ease-settle) both; animation-delay: calc(var(--i) * 40ms); }
+  html:not([data-motion='reduced']) .sky-star { animation: sky-star 520ms var(--ease-emph) both; animation-delay: calc(300ms + var(--i) * 45ms); }
+}
+.sky-star { transform-box: fill-box; transform-origin: center; }
 
 /* ---------------- Reaction burst (Thought Drops) ----------------
    A few sparks fly out of a reaction button when you add a reaction — never when you remove one. CSS only, so the

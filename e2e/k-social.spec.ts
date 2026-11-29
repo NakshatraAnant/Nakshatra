@@ -20,7 +20,7 @@ test('Journey K: archetype preview → save → circle → invite → Thought Dr
   await page.goto('/');
   await skipIntro(page);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Discover your kind of person');
-  await page.getByRole('link', { name: 'Find your archetype — no account' }).first().click();
+  await page.getByRole('link', { name: 'Find your archetype' }).first().click();
   await page.waitForURL(/\/personality/);
   await answerAll(page, 'See my archetype');
   await expect(page.getByText('This preview is not saved')).toBeVisible();

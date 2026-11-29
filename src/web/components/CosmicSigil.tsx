@@ -132,7 +132,7 @@ export const CosmicSigil = forwardRef<SVGSVGElement, SigilProps>(function Cosmic
         return (
           <g key={s.index}>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={accent} strokeOpacity={0.3} strokeWidth={0.4} />
-            <text x={tx} y={ty} fontSize={5.5} textAnchor="middle" dominantBaseline="central" fill={s.index === sigil.moonSign ? accent : glow} opacity={s.index === sigil.moonSign ? 1 : 0.55} fontFamily="'Hanken Grotesk', system-ui, sans-serif">{s.index + 1}</text>
+            <text x={tx} y={ty} fontSize={5.5} textAnchor="middle" dominantBaseline="central" fill={s.index === sigil.moonSign ? accent : glow} opacity={s.index === sigil.moonSign ? 1 : 0.55} fontFamily="'Mukta', system-ui, sans-serif">{s.index + 1}</text>
           </g>
         );
       })}
@@ -153,7 +153,7 @@ export const CosmicSigil = forwardRef<SVGSVGElement, SigilProps>(function Cosmic
         return (
           <g key={b.id} className="sigil-body" style={{ '--i': i } as React.CSSProperties}>
             <circle cx={x} cy={y} r={1.4} fill={accent} />
-            <text x={x * 0.86} y={y * 0.86} fontSize={4.2} textAnchor="middle" dominantBaseline="central" fill={glow} opacity={0.9} fontFamily="'Hanken Grotesk', system-ui, sans-serif">{b.abbr}</text>
+            <text x={x * 0.86} y={y * 0.86} fontSize={4.2} textAnchor="middle" dominantBaseline="central" fill={glow} opacity={0.9} fontFamily="'Mukta', system-ui, sans-serif">{b.abbr}</text>
           </g>
         );
       })}

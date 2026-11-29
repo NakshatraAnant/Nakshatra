@@ -35,7 +35,7 @@ export function CircleEmblem({ theme, name, size = 48, id }: { theme: string; na
       <circle r="14" fill="none" stroke={glow} strokeOpacity=".5" />
       <polygon points={dots.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} fill={glow} fillOpacity=".18" stroke={glow} strokeWidth="1" />
       {dots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.4" fill={glow} />)}
-      <text y="4" textAnchor="middle" fontSize="12" fontFamily="'Hanken Grotesk', sans-serif" fill="#f6f1e6">{name.slice(0, 1).toUpperCase()}</text>
+      <text y="4" textAnchor="middle" fontSize="12" fontFamily="'Mukta', sans-serif" fill="#f6f1e6">{name.slice(0, 1).toUpperCase()}</text>
     </svg>
   );
 }

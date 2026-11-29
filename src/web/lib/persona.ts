@@ -63,7 +63,7 @@ async function drawIdentityCard(ctx: CanvasRenderingContext2D, x: number, y: num
   ctx.drawImage(await loadImage(art.frame ?? art.card), 0, 0, k(750), k(1050));
   if (art.frame) ctx.drawImage(await loadImage(art.sigil), k(375 - 175), k(400 - 175), k(350), k(350));
   try { await document.fonts?.ready; } catch { /* fonts API unavailable */ }
-  const serif = "'Instrument Serif', Georgia, serif"; const mono = "'JetBrains Mono', ui-monospace, monospace";
+  const serif = "'Tiro Devanagari Hindi', Georgia, serif"; const mono = "'JetBrains Mono', ui-monospace, monospace";
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f2ece1';
   // Long archetype names shrink to stay inside the 620–730 band.
@@ -92,7 +92,7 @@ export async function renderPersonaCard(art: { card: string; frame: string | nul
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#0a0c12'; ctx.fillRect(0, 0, W, H);
-  const sans = "'Hanken Grotesk', system-ui, sans-serif"; const mono = "'JetBrains Mono', ui-monospace, monospace";
+  const sans = "'Mukta', system-ui, sans-serif"; const mono = "'JetBrains Mono', ui-monospace, monospace";
   if (format === 'story') {
     const scale = 920 / 750;
     await drawIdentityCard(ctx, (W - 920) / 2, 210, scale, art, p);

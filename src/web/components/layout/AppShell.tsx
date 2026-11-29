@@ -56,7 +56,7 @@ const GROUPS: { label: string; items: NavItem[]; labs?: boolean }[] = [
     { to: '/perks', key: 'nav.perks', icon: 'star' },
     { to: '/orgs', key: 'nav.orgs', icon: 'users' },
   ] },
-  { label: 'Optional · astrology', items: [
+  { label: 'Astrology, if you want it', items: [
     { to: '/cosmic-id', key: 'nav.cosmicId', icon: 'star' },
     { to: '/today', key: 'nav.today', icon: 'today' },
     { to: '/chart', key: 'nav.chart', icon: 'chart' },
@@ -120,7 +120,7 @@ export function AppShell() {
 
   const link = (item: NavItem, onClick?: () => void) => (
     <NavLink key={item.to} to={item.to} end={item.to === '/journey'} onClick={onClick}
-      className={({ isActive }) => cx('group flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-[14px] transition-colors', isActive ? 'bg-surface-2 text-fg' : 'text-fg-2 hover:text-fg hover:bg-surface-2/60')}>
+      className={({ isActive }) => cx('group relative flex items-center gap-3 rounded-full px-3 py-[7px] text-[15px] transition-colors', isActive ? 'bg-surface-2 font-medium text-fg after:ml-auto after:h-1.5 after:w-1.5 after:shrink-0 after:rounded-full after:bg-accent' : 'text-fg-2 hover:text-fg hover:bg-surface-2/60')}>
       {({ isActive }) => (<>
         <NavIcon item={item} size={18} className={isActive ? 'text-fg' : 'text-fg-3 group-hover:text-fg-2'} />
         <span>{t(item.key)}</span>
@@ -132,7 +132,7 @@ export function AppShell() {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[248px_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[80] focus:rounded focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-ink">Skip to content</a>
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-canvas-deep/40 px-3 py-5 md:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-canvas-deep px-4 py-6 md:flex">
         <Link to="/home" className="mb-6 flex items-center gap-2.5 px-2">
           <Logo size={30} />
           <span className="font-display text-2xl tracking-tight text-fg">Nakshatra</span>
@@ -140,7 +140,7 @@ export function AppShell() {
         <nav aria-label="Primary" className="flex-1 space-y-5 overflow-y-auto scrollbar-thin">
           {groups.map((g) => g.labs ? (
             <details key={g.label} className="group/labs" open={g.items.some((i) => loc.pathname.startsWith(i.to)) || undefined}>
-              <summary className="mb-1 flex cursor-pointer list-none items-center gap-2 rounded-[var(--radius-sm)] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-fg-3 hover:text-fg-2">
+              <summary className="mb-1 flex cursor-pointer list-none items-center gap-2 rounded-[var(--radius-sm)] px-3 py-1 text-[13px] font-medium text-fg-3 hover:text-fg-2">
                 <Icon name="chevronRight" size={12} className="transition-transform group-open/labs:rotate-90" />{g.label}
               </summary>
               <p className="px-3 pb-1 text-[11px] leading-snug text-fg-3">Earlier experiments, switched on by an admin.</p>
@@ -148,7 +148,7 @@ export function AppShell() {
             </details>
           ) : (
             <div key={g.label}>
-              <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-fg-3">{g.label}</p>
+              {g.label !== 'Nakshatra' && <p className="mb-1 px-3 text-[13px] font-medium text-fg-3">{g.label}</p>}
               <div className="flex flex-col gap-0.5">{g.items.map((i) => link(i))}</div>
             </div>
           ))}
@@ -166,13 +166,13 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur-md md:px-8" style={{ zIndex: 'var(--z-nav)' as never }}>
+        <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur-md md:px-8" style={{ zIndex: 'var(--z-nav)' as never }}>
           <Link to="/home" className="flex min-w-0 items-center gap-2 md:hidden" aria-label="Nakshatra home"><Logo size={28} /><span className="truncate font-display text-2xl">Nakshatra</span></Link>
           <form role="search" className="hidden max-w-md flex-1 md:block" onSubmit={(e) => { e.preventDefault(); if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`); }}>
             <label className="relative block">
               <span className="sr-only">{t('nav.search')}</span>
               <Icon name="search" size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, Thought Drops, circles…" className="h-10 w-full rounded-full border border-line bg-surface-2 pl-9 pr-4 text-sm placeholder:text-fg-3 focus:border-accent/60" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, Thought Drops, circles…" className="h-10 w-full rounded-full border border-line bg-canvas-deep pl-9 pr-4 text-[15px] placeholder:text-fg-3 hover:border-line-strong focus:border-accent" />
             </label>
           </form>
           <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -211,7 +211,7 @@ export function AppShell() {
         <div className="space-y-5">
           {groups.map((g) => (
             <div key={g.label}>
-              <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-fg-3">{g.label}</p>
+              <p className="mb-1 px-3 text-[13px] font-medium text-fg-3">{g.label}</p>
               <div className="grid grid-cols-2 gap-1">{g.items.map((i) => link(i, () => setMore(false)))}</div>
             </div>
           ))}
@@ -225,16 +225,16 @@ export function AppShell() {
 export function PublicShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-8">
+      <header className="mx-auto flex h-20 max-w-6xl items-center justify-between px-4 md:px-8">
         <Link to="/" className="flex items-center gap-2"><Logo size={30} /><span className="font-display text-2xl">Nakshatra</span></Link>
         <nav className="flex items-center gap-2 text-sm">
           <Link to="/about/methodology" className="hidden rounded-full px-3 py-2 text-fg-2 hover:text-fg sm:inline">How we calculate</Link>
           <Link to="/signin" className="rounded-full px-3 py-2 text-fg-2 hover:text-fg">Sign in</Link>
-          <Link to="/personality" className="rounded-full bg-accent px-4 py-2 font-semibold text-accent-ink">Find your archetype</Link>
+          <Link to="/personality" className="hidden rounded-full border border-line-strong px-4 py-2 font-semibold text-fg hover:border-fg-3 sm:inline">Take the test</Link>
         </nav>
       </header>
       <main id="main" className="mx-auto max-w-6xl px-4 pb-16 md:px-8"><PublicGate>{children}</PublicGate></main>
-      <footer className="mx-auto max-w-6xl border-t border-line px-4 py-8 text-xs text-fg-3 md:px-8">
+      <footer className="mx-auto max-w-6xl border-t border-line px-4 py-10 text-[13px] leading-relaxed text-fg-3 md:px-8">
         <div className="flex flex-wrap gap-4">
           <Link to="/legal/terms" className="hover:text-fg-2">Terms</Link>
           <Link to="/legal/privacy" className="hover:text-fg-2">Privacy</Link>

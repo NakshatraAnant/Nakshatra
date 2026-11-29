@@ -190,13 +190,13 @@ export function IdCard2D({ layers, theme, name, svgRef }: { layers: Layer[]; the
         const ang = ((l.longitude! + 180) * Math.PI) / 180;
         return <g key={l.id}><circle cx={150 + Math.cos(ang) * 110} cy={220 - Math.sin(ang) * 110} r="7" fill="#f3eee2" /><text x={150 + Math.cos(ang) * 132} y={224 - Math.sin(ang) * 132} textAnchor="middle" fontSize="15" fill="#f3eee2" fontFamily="Georgia, serif">{l.glyph}</text></g>;
       })}
-      <text x="300" y="70" fontSize="13" letterSpacing="4" fill={a} fontFamily="'Hanken Grotesk', sans-serif">NAKSHATRA · COSMIC ID</text>
-      <text x="300" y="108" fontSize="34" fill="#f3eee2" fontFamily="'Instrument Serif', Georgia, serif">{name}</text>
+      <text x="300" y="70" fontSize="13" letterSpacing="4" fill={a} fontFamily="'Mukta', sans-serif">NAKSHATRA · COSMIC ID</text>
+      <text x="300" y="108" fontSize="34" fill="#f3eee2" fontFamily="'Tiro Devanagari Hindi', Georgia, serif">{name}</text>
       {layers.map((l, i) => (
         <g key={l.id} transform={`translate(${300 + (i % 2) * 150}, ${150 + Math.floor(i / 2) * 82})`}>
-          <text fontSize="10" letterSpacing="2" fill="#a9a6bd" fontFamily="'Hanken Grotesk', sans-serif">{l.label.toUpperCase()}</text>
-          <text y="28" fontSize="24" fill="#f3eee2" fontFamily="'Instrument Serif', Georgia, serif">{l.value}</text>
-          <text y="46" fontSize="10" fill="#85829c" fontFamily="'Hanken Grotesk', sans-serif">{l.system}{l.reliability !== 'reliable' ? ' · uncertain' : ''}</text>
+          <text fontSize="10" letterSpacing="2" fill="#a9a6bd" fontFamily="'Mukta', sans-serif">{l.label.toUpperCase()}</text>
+          <text y="28" fontSize="24" fill="#f3eee2" fontFamily="'Tiro Devanagari Hindi', Georgia, serif">{l.value}</text>
+          <text y="46" fontSize="10" fill="#85829c" fontFamily="'Mukta', sans-serif">{l.system}{l.reliability !== 'reliable' ? ' · uncertain' : ''}</text>
         </g>
       ))}
     </svg>

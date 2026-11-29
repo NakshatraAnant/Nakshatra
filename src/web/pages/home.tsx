@@ -36,7 +36,7 @@ function useRespond() {
 
 const RITUAL_ART: Record<string, string> = { daily_choice: 'ritual-check-in', daily_thought: 'ritual-reflection', micro_challenge: 'ritual-morning', weekly_reflection: 'ritual-night', circle_question: 'ritual-check-in' };
 function RitualArt({ k }: { k: string }) {
-  return <Art src={`/visual/circles/${RITUAL_ART[k] ?? 'ritual-check-in'}.svg`} width={96} height={72} className="float-right mb-2 ml-3 h-[72px] w-24 rounded-[var(--radius-sm)] border border-line object-cover" />;
+  return <Art src={`/visual/circles/${RITUAL_ART[k] ?? 'ritual-check-in'}.svg`} width={64} height={64} className="float-right mb-2 ml-3 h-16 w-16 rounded-full object-cover" />;
 }
 
 function ChoiceRitual({ r }: { r: PersonalRitual }) {
@@ -86,7 +86,7 @@ function TextRitual({ r }: { r: PersonalRitual }) {
           <label className="block"><span className="sr-only">{r.prompt.text}</span><Textarea rows={2} maxLength={r.maxLength} value={text} onChange={(e) => setText(e.target.value)} placeholder={r.response === 'done' ? 'Optional note' : 'A sentence is plenty'} /></label>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-fg-3">{r.visibility}</span>
-            <Button size="sm" loading={respond.isPending} disabled={r.response !== 'done' && !text.trim()} onClick={() => respond.mutate({ key: r.key, body: r.response === 'done' ? { done: true, text } : { text } })}>{r.response === 'done' ? 'Mark done' : 'Save'}</Button>
+            <Button size="sm" variant="secondary" loading={respond.isPending} disabled={r.response !== 'done' && !text.trim()} onClick={() => respond.mutate({ key: r.key, body: r.response === 'done' ? { done: true, text } : { text } })}>{r.response === 'done' ? 'Mark done' : 'Save'}</Button>
           </div>
         </div>
       )}
@@ -113,7 +113,7 @@ export function CircleQuestion({ circleId }: { circleId: string }) {
         <div className="mt-2 space-y-2">
           <p className="text-xs text-fg-3">{r.answeredCount} answered · answers unlock after you reply</p>
           <label className="block"><span className="sr-only">Your answer</span><Textarea rows={2} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} /></label>
-          <Button size="sm" loading={respond.isPending} disabled={!text.trim()} onClick={() => respond.mutate({ key: 'circle_question', body: { circleId, text } })}>Answer</Button>
+          <Button size="sm" variant="secondary" loading={respond.isPending} disabled={!text.trim()} onClick={() => respond.mutate({ key: 'circle_question', body: { circleId, text } })}>Answer</Button>
         </div>
       )}
     </Card>
@@ -124,7 +124,7 @@ export function TodayRituals() {
   const q = useRituals();
   return (
     <section aria-labelledby="rituals-title">
-      <div className="flex items-baseline justify-between"><h2 id="rituals-title" className="font-display text-3xl">Today</h2><span className="text-xs text-fg-3">Skip any day — nothing resets.</span></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="rituals-title" className="font-display text-[34px]">Today</h2><span className="text-[14px] text-fg-3">Skip any day. Nothing resets.</span></div>
       <QueryState q={q}>{(d) => (
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           {d.personal.map((r) => (r.response === 'choice' ? <ChoiceRitual key={r.key} r={r} /> : <TextRitual key={r.key} r={r} />))}
@@ -148,26 +148,26 @@ export function HomePage() {
   const lv = journey.data?.level;
   const hour = new Date().getHours();
   return (
-    <div className="space-y-10">
-      <header className="grid items-center gap-6 md:grid-cols-[1fr_auto]">
+    <div className="space-y-14">
+      <header className="grid items-end gap-6 md:grid-cols-[1fr_auto]">
         <div>
-          <p className="eyebrow">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</p>
-          <h1 className="mt-1 font-display text-5xl">{me?.profile?.displayName ?? 'Welcome'}</h1>
+          <h1 className="font-display text-[44px] leading-[1.02] md:text-[60px]">
+            <span className="block text-fg-3">{hour < 12 ? 'Good morning,' : hour < 18 ? 'Good afternoon,' : 'Good evening,'}</span>
+            {me?.profile?.displayName ?? 'Welcome'}
+          </h1>
           {lv && journey.data!.xp > 0 && (
-            <Link to="/journey/rewards" className="mt-3 inline-flex items-center gap-3 rounded-full border border-line py-1 pl-1 pr-4 text-sm text-fg-2 hover:border-line-strong">
+            <Link to="/journey/rewards" className="mt-5 inline-flex items-center gap-3 rounded-full border border-line py-1 pl-1 pr-4 text-sm text-fg-2 hover:border-line-strong">
               <LevelBadge level={lv.level} rank={lv.rank} size={36} />
               <span><span className="text-fg">{lv.rank}</span> · level {lv.level}</span>
               <span className="inline-flex items-center gap-1 font-semibold text-fg numeric"><PointsGlyph size={14} />{journey.data!.xp}</span>
             </Link>
           )}
         </div>
-        {p ? (
-          <Link to="/identity" className="card flex items-center gap-4 p-4 hover:border-line-strong">
-            <div className="w-20"><ArchetypeArt archetypeKey={p.key} part="compact" size={80} scores={Object.fromEntries(p.dimensions.map((d) => [d.key, d.score]))} /></div>
-            <div><p className="text-xs text-fg-3">Your archetype</p><p className="font-display text-2xl leading-tight">{p.name}</p></div>
+        {p && (
+          <Link to="/identity" className="group flex items-center gap-4 rounded-full border border-line py-2 pl-2 pr-6 hover:border-line-strong">
+            <div className="w-16"><ArchetypeArt archetypeKey={p.key} part="compact" size={64} scores={Object.fromEntries(p.dimensions.map((d) => [d.key, d.score]))} /></div>
+            <div><p className="text-[13px] text-fg-3">Your archetype</p><p className="font-display text-[22px] leading-tight group-hover:text-fg">{p.name}</p></div>
           </Link>
-        ) : id.data && (
-          <Card className="max-w-sm"><p className="font-display text-2xl">Find your archetype</p><p className="mt-1 text-sm text-fg-2">Two minutes, no birth details.</p><ButtonLink to="/identity" size="sm" className="mt-3">Start</ButtonLink></Card>
         )}
       </header>
 
@@ -179,9 +179,9 @@ export function HomePage() {
       {p && <HomeProgress />}
 
       <section aria-labelledby="home-circles">
-        <div className="flex items-baseline justify-between"><h2 id="home-circles" className="font-display text-3xl">Your circles</h2><Link to="/circles" className="text-sm text-fg-2 hover:text-fg">All circles</Link></div>
+        <div className="flex items-baseline justify-between"><h2 id="home-circles" className="font-display text-[34px]">Your circles</h2><Link to="/circles" className="text-sm text-fg-2 hover:text-fg">All circles</Link></div>
         <QueryState q={circles} empty={(d) => d.circles.length ? null : (
-          <div className="mt-4"><EmptyState icon="bonds" title="Bring your people" body="Circles are private spaces for friends you already have — a daily question, games and a feed only members can see." action={<Button onClick={() => setCreating(true)}>Start a circle</Button>} /></div>
+          <div className="mt-4"><EmptyState icon="bonds" title="Bring your people" body="Circles are private spaces for friends you already have — a daily question, games and a feed only members can see." action={<Button variant="secondary" onClick={() => setCreating(true)}>Start a circle</Button>} /></div>
         )}>{(d) => (
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {d.circles.map((c) => {
@@ -224,11 +224,11 @@ function NextStep({ hasPersona, loaded, circleCount, onStartCircle }: { hasPerso
         ? { title: 'Bring your people', body: 'Start a private circle for friends you already have — a daily question, games and drops only members see.', cta: <Button onClick={onStartCircle}>Start a circle</Button> }
         : { title: 'Say something', body: 'Drop a thought, ask a question, post a poll, a photo or a voice note.', cta: <ButtonLink to="/create">Create</ButtonLink> };
   return (
-    <section aria-labelledby="next-step" className="card flex flex-wrap items-center justify-between gap-4 border-accent/40 p-5">
+    <section aria-labelledby="next-step" className="relative flex flex-wrap items-center justify-between gap-5 overflow-hidden rounded-[var(--radius-xl)] border border-accent/45 bg-surface px-6 py-6 md:px-8">
       <div className="min-w-0">
-        <p className="eyebrow">Next step</p>
-        <h2 id="next-step" className="mt-1 font-display text-3xl">{step.title}</h2>
-        <p className="mt-1 max-w-xl text-sm text-fg-2">{step.body}</p>
+        <p className="eyebrow">Your next step</p>
+        <h2 id="next-step" className="mt-1 font-display text-[32px] leading-tight">{step.title}</h2>
+        <p className="mt-1 max-w-[56ch] text-[16px] text-fg-2">{step.body}</p>
       </div>
       {step.cta}
     </section>
