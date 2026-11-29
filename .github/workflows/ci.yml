@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main, product-evolution]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nakshatra
+          POSTGRES_PASSWORD: nakshatra
+          POSTGRES_DB: nakshatra
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nakshatra"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The integration harness creates and drops one throwaway database per test file on this server.
+      TEST_DATABASE_URL: postgresql://nakshatra:nakshatra@localhost:5432/nakshatra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx vitest run
