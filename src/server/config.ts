@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-/** Loads .env (if present) without overriding real environment variables. */
+/** Loads .env (if present) without overriding real environment variables. Skipped under Vitest so tests never depend on a local .env. */
 function loadDotEnv() {
+  if (process.env.VITEST) return;
   const file = resolve(process.cwd(), '.env');
   if (!existsSync(file)) return;
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {

@@ -158,6 +158,6 @@ describe('configuration', () => {
     expect(() => loadConfig({ NODE_ENV: 'development', APP_SECRET: '', SMTP_URL: '', DATABASE_URL: '' })).not.toThrow();
     expect(loadConfig({ NODE_ENV: 'development', APP_SECRET: '' }).appSecret.length).toBeGreaterThanOrEqual(32);
     expect(() => loadConfig({ NODE_ENV: 'production', APP_SECRET: '' })).toThrow(/APP_SECRET/);
-    expect(() => loadConfig({ NODE_ENV: 'production', APP_SECRET: 'x'.repeat(40), PAYMENT_PROVIDER: 'none', MAIL_TRANSPORT: 'dev_mailbox' })).toThrow(/dev_mailbox/);
+    expect(() => loadConfig({ NODE_ENV: 'production', APP_SECRET: 'x'.repeat(40), APP_ORIGIN: 'https://nakshatra.example', PAYMENT_PROVIDER: 'none', MAIL_TRANSPORT: 'dev_mailbox' })).toThrow(/dev_mailbox/);
   });
 });

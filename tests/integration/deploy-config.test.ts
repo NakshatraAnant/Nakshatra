@@ -21,7 +21,7 @@ describe('hosted deployment config', () => {
   });
 
   it('takes APP_ORIGIN from RENDER_EXTERNAL_URL unless set explicitly', () => {
-    // A local .env may set APP_ORIGIN; this case is about an environment where it is unset.
+    // The shell may export APP_ORIGIN; this case is about an environment where it is unset.
     vi.stubEnv('APP_ORIGIN', '');
     expect(loadConfig({ ...PROD, RENDER_EXTERNAL_URL: 'https://nakshatra.onrender.com' } as never).APP_ORIGIN).toBe('https://nakshatra.onrender.com');
     expect(loadConfig({ ...PROD, RENDER_EXTERNAL_URL: 'https://nakshatra.onrender.com', APP_ORIGIN: 'https://www.example.com' } as never).APP_ORIGIN).toBe('https://www.example.com');
@@ -29,7 +29,7 @@ describe('hosted deployment config', () => {
 
   it('still refuses production without a secret or with the dev mailbox', () => {
     expect(() => loadConfig({ ...PROD, APP_SECRET: '' } as never)).toThrow(/APP_SECRET/);
-    expect(() => loadConfig({ ...PROD, MAIL_TRANSPORT: 'dev_mailbox' } as never)).toThrow(/dev_mailbox/);
+    expect(() => loadConfig({ ...PROD, APP_ORIGIN: 'https://nakshatra.example', MAIL_TRANSPORT: 'dev_mailbox' } as never)).toThrow(/dev_mailbox/);
   });
 });
 
