@@ -8,6 +8,7 @@ import { verifyRazorpayCheckout } from '../lib/razorpay';
 import { and, eq } from 'drizzle-orm';
 import * as s from '../db/schema';
 import { authRoutes } from './auth';
+import { internalRoutes } from './internal';
 import { profileRoutes } from './profile';
 import { astroRoutes } from './astro';
 import { bondRoutes } from './bonds';
@@ -133,4 +134,5 @@ export async function registerModules(app: FastifyInstance, ctx: Ctx) {
   await collabRoutes(app, ctx);
   await yearReviewRoutes(app, ctx);
   await paymentRoutes(app, ctx);
+  await internalRoutes(app, ctx);
 }

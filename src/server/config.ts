@@ -43,8 +43,19 @@ const schema = z.object({
    */
   FIELD_ENCRYPTION_KEYS: z.string().optional(),
   UPLOAD_DIR: z.string().default('./uploads'),
-  /** local = files under UPLOAD_DIR; database = bytes in PostgreSQL (for hosts without a persistent disk). */
-  STORAGE_DRIVER: z.enum(['local', 'database']).default('local'),
+  /** local = files under UPLOAD_DIR; database = bytes in PostgreSQL; s3 = an S3-compatible bucket (Supabase Storage, Cloudflare R2, AWS). */
+  STORAGE_DRIVER: z.enum(['local', 'database', 's3']).default('local'),
+  /** STORAGE_DRIVER=s3: endpoint without the bucket, e.g. https://<project>.supabase.co/storage/v1/s3 or https://<account>.r2.cloudflarestorage.com. Path-style requests. */
+  S3_ENDPOINT: z.string().url().optional(),
+  /** Supabase: the project's region (e.g. ap-southeast-1); R2: auto. */
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,62}$/, 'a valid bucket name').optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Optional key prefix inside the bucket, e.g. "nakshatra/". */
+  S3_PREFIX: z.string().regex(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\/?$/, 'letters, digits, -, _ and /').optional(),
+  /** Shared secret for POST /api/v1/internal/cron/tick (an external cron on hosts that sleep). Unset = the endpoint is off. */
+  CRON_SECRET: z.string().min(32).optional(),
   /** Per-file cap when STORAGE_DRIVER=database, to stay inside small database quotas. */
   DATABASE_FILE_MAX_MB: z.coerce.number().min(1).max(50).default(5),
   MAX_UPLOAD_MB: z.coerce.number().default(5),
@@ -100,6 +111,9 @@ export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof schema
     throw new Error('PAYMENT_PROVIDER=razorpay requires RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET');
   }
   if (c.MAIL_TRANSPORT === 'smtp' && !c.SMTP_URL) throw new Error('MAIL_TRANSPORT=smtp requires SMTP_URL');
+  if (c.STORAGE_DRIVER === 's3' && !(c.S3_ENDPOINT && c.S3_BUCKET && c.S3_ACCESS_KEY_ID && c.S3_SECRET_ACCESS_KEY)) {
+    throw new Error('STORAGE_DRIVER=s3 requires S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY');
+  }
   if (isProd && c.MAIL_TRANSPORT === 'dev_mailbox' && process.env.ALLOW_DEV_MAILBOX_IN_PRODUCTION !== 'true') {
     throw new Error('MAIL_TRANSPORT=dev_mailbox stores mail locally and cannot be used in production. Set MAIL_TRANSPORT=smtp and SMTP_URL (or ALLOW_DEV_MAILBOX_IN_PRODUCTION=true for a local production-mode trial).');
   }

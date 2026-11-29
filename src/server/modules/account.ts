@@ -8,6 +8,7 @@ import { QueryFlag, badRequest, likePattern, notFound, parse, unauthorized } fro
 import { requireAuth, SESSION_COOKIE } from '../lib/auth';
 import { decryptField, sha256, verifyPassword } from '../lib/crypto';
 import { NOTIFICATION_CATEGORIES } from '../lib/notify';
+import { S3Storage, s3OptionsOf } from '../lib/storage';
 import { textRelevance } from '../services/ranking';
 import { eventVisibleSql } from '../services/events';
 import { enabledModules } from '../services/modules';
@@ -394,7 +395,11 @@ export async function deleteAccount(ctx: Ctx, userId: string, reason: string | n
     await track(tx, null, 'account_deleted', {});
     return { ...counts, retained: ['orders', 'payments', 'refunds', 'bookings (accounting records, pseudonymised)', 'security audit log entries'] };
   });
-  // Local-disk uploads are removed after the transaction commits (no-op for database storage).
+  // Disk and bucket copies are removed after the transaction commits (database copies went with it).
+  if (ctx.config.STORAGE_DRIVER === 's3') {
+    const bucket = new S3Storage(s3OptionsOf(ctx.config));
+    for (const p of diskFiles) await bucket.remove(p).catch((err) => ctx.log.error({ err }, 'could not delete an uploaded file from the bucket'));
+  }
   if (ctx.config.STORAGE_DRIVER === 'local') {
     const { rm } = await import('node:fs/promises');
     const { resolve, normalize } = await import('node:path');

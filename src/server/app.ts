@@ -16,7 +16,7 @@ import { randomToken, safeEqual } from './lib/crypto';
 import { AppError, errorPayload } from './lib/http';
 import { registerModules } from './modules';
 import { seedReferenceData } from './db/seed';
-import { DatabaseStorage } from './lib/storage';
+import { DatabaseStorage, S3Storage, s3OptionsOf } from './lib/storage';
 import { applyLaunchScope, ensureAllModuleFlags, moduleEnabled } from './services/modules';
 import { renderShell } from './services/shell';
 import { moduleForApiPath } from '../shared/modules';
@@ -120,7 +120,7 @@ export async function buildApp(config: AppConfig, opts: { dbHandle?: DbHandle; l
     }
     const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
     // Server-to-server endpoints authenticate with their own signatures instead of the browser CSRF token.
-    const exempt = req.url.startsWith('/api/v1/payments/webhook/') || req.url.startsWith('/api/v1/partners/postback/');
+    const exempt = req.url.startsWith('/api/v1/payments/webhook/') || req.url.startsWith('/api/v1/partners/postback/') || req.url.startsWith('/api/v1/internal/cron/');
     if (unsafe && req.url.startsWith('/api/') && !exempt) {
       const header = String(req.headers['x-csrf-token'] ?? '');
       if (!header || !safeEqual(header, csrf)) throw new AppError(403, 'csrf_failed', 'Your session security token is missing or stale. Refresh the page and try again.');
@@ -153,8 +153,8 @@ export async function buildApp(config: AppConfig, opts: { dbHandle?: DbHandle; l
 
   await registerModules(app, ctx);
 
-  if (config.STORAGE_DRIVER === 'database') {
-    const files = new DatabaseStorage(dbHandle.db, config.DATABASE_FILE_MAX_MB * 1048576);
+  if (config.STORAGE_DRIVER === 'database' || config.STORAGE_DRIVER === 's3') {
+    const files = config.STORAGE_DRIVER === 's3' ? new S3Storage(s3OptionsOf(config)) : new DatabaseStorage(dbHandle.db, config.DATABASE_FILE_MAX_MB * 1048576);
     app.get('/uploads/public/:name', async (req, reply) => {
       const f = await files.readPublic((req.params as { name: string }).name);
       if (!f) throw new AppError(404, 'not_found', 'File not found');

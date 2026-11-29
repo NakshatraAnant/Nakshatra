@@ -1,8 +1,9 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { createHash, createHmac } from 'node:crypto';
 import { join, resolve, normalize, sep } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { randomToken } from './crypto';
-import { badRequest, notFound } from './http';
+import { AppError, badRequest, notFound } from './http';
 import type { Ctx } from './context';
 import type { DB } from '../db/client';
 import { storedFiles } from '../db/schema';
@@ -183,7 +184,104 @@ export class DatabaseStorage implements FileStorage {
   }
 }
 
+/* ---------- S3-compatible object storage (Supabase Storage, Cloudflare R2, AWS S3) ---------- */
+
+export interface S3Options { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string; prefix?: string }
+
+const sha256Hex = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
+const hmacRaw = (key: string | Buffer, data: string) => createHmac('sha256', key).update(data).digest();
+const rfc3986 = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/**
+ * AWS Signature Version 4 for one S3 request. Returns the headers to send (everything except host, which fetch sets
+ * from the URL). The payload hash is signed, so the store rejects a body changed in transit.
+ */
+export function signS3Request(o: { method: string; url: URL; headers?: Record<string, string>; payloadHash: string; accessKeyId: string; secretAccessKey: string; region: string; now?: Date }): Record<string, string> {
+  const amzDate = (o.now ?? new Date()).toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const day = amzDate.slice(0, 8);
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(o.headers ?? {})) headers[k.toLowerCase()] = v;
+  Object.assign(headers, { host: o.url.host, 'x-amz-content-sha256': o.payloadHash, 'x-amz-date': amzDate });
+  const names = Object.keys(headers).sort();
+  const canonicalHeaders = names.map((n) => `${n}:${headers[n].trim().replace(/\s+/g, ' ')}\n`).join('');
+  const signedHeaders = names.join(';');
+  const path = o.url.pathname.split('/').map((seg) => rfc3986(decodeURIComponent(seg))).join('/');
+  const query = [...o.url.searchParams].map(([k, v]) => [rfc3986(k), rfc3986(v)]).sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('&');
+  const canonicalRequest = [o.method, path, query, canonicalHeaders, signedHeaders, o.payloadHash].join('\n');
+  const scope = `${day}/${o.region}/s3/aws4_request`;
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
+  const key = hmacRaw(hmacRaw(hmacRaw(hmacRaw(`AWS4${o.secretAccessKey}`, day), o.region), 's3'), 'aws4_request');
+  const signature = createHmac('sha256', key).update(stringToSign).digest('hex');
+  const { host: _host, ...send } = headers;
+  return { ...send, authorization: `AWS4-HMAC-SHA256 Credential=${o.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}` };
+}
+
+const STORED_PATH = /^(public|private)\/[A-Za-z0-9_-]+\.[a-z0-9]+$/;
+
+/**
+ * Uploads in a private S3-compatible bucket (path-style requests). Same validation and naming as LocalStorage; public
+ * files are served through /uploads/public by the app, so the bucket itself never needs public access.
+ */
+export class S3Storage implements FileStorage {
+  constructor(private o: S3Options, private fetchImpl: typeof fetch = fetch) {}
+
+  private async send(method: 'GET' | 'PUT' | 'DELETE', relPath: string, body?: Buffer, headers: Record<string, string> = {}): Promise<Response> {
+    const prefix = this.o.prefix ? this.o.prefix.replace(/\/?$/, '/') : '';
+    const url = new URL(`${this.o.endpoint.replace(/\/+$/, '')}/${this.o.bucket}/${prefix}${relPath}`);
+    const signed = signS3Request({ method, url, headers, payloadHash: sha256Hex(body ?? ''), accessKeyId: this.o.accessKeyId, secretAccessKey: this.o.secretAccessKey, region: this.o.region });
+    try {
+      return await this.fetchImpl(url, { method, headers: signed, body: body ? new Uint8Array(body) : undefined, signal: AbortSignal.timeout(20_000) });
+    } catch {
+      throw new AppError(503, 'storage_unavailable', 'File storage is not reachable right now. Try again shortly.');
+    }
+  }
+
+  private failed(res: Response): never {
+    throw new AppError(503, 'storage_unavailable', `File storage refused the request (${res.status}). Try again shortly.`);
+  }
+
+  async save(buf: Buffer, opts: SaveOpts): Promise<Saved> {
+    const { data, mime, dir, name } = prepare(buf, opts);
+    const path = `${dir}/${name}`;
+    const res = await this.send('PUT', path, data, { 'content-type': mime });
+    if (!res.ok) this.failed(res);
+    return { path, mime, bytes: data.length };
+  }
+
+  async read(relPath: string): Promise<Buffer> {
+    if (!STORED_PATH.test(relPath)) throw badRequest('Invalid path');
+    const res = await this.send('GET', relPath);
+    if (res.status === 404) throw notFound('File');
+    if (!res.ok) this.failed(res);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  /** Public files only, for the /uploads/public route. */
+  async readPublic(name: string): Promise<{ data: Buffer; mime: string } | null> {
+    if (!STORED_PATH.test(`public/${name}`)) return null;
+    const res = await this.send('GET', `public/${name}`);
+    if (res.status === 404) return null;
+    if (!res.ok) this.failed(res);
+    const data = Buffer.from(await res.arrayBuffer());
+    // The type stored at upload was detected from the bytes; detect again rather than trusting the store.
+    const sig = SIGNATURES.find((s) => s.test(data));
+    return { data, mime: sig?.mime ?? 'application/octet-stream' };
+  }
+
+  /** Deletes an object; a missing one is not an error. */
+  async remove(relPath: string): Promise<void> {
+    if (!STORED_PATH.test(relPath)) return;
+    const res = await this.send('DELETE', relPath);
+    if (!res.ok && res.status !== 404) this.failed(res);
+  }
+}
+
+export function s3OptionsOf(c: Ctx['config']): S3Options {
+  return { endpoint: c.S3_ENDPOINT!, region: c.S3_REGION, bucket: c.S3_BUCKET!, accessKeyId: c.S3_ACCESS_KEY_ID!, secretAccessKey: c.S3_SECRET_ACCESS_KEY!, prefix: c.S3_PREFIX };
+}
+
 export function createStorage(ctx: Ctx): FileStorage {
+  if (ctx.config.STORAGE_DRIVER === 's3') return new S3Storage(s3OptionsOf(ctx.config));
   return ctx.config.STORAGE_DRIVER === 'database'
     ? new DatabaseStorage(ctx.db, ctx.config.DATABASE_FILE_MAX_MB * 1048576)
     : new LocalStorage(ctx.config.UPLOAD_DIR);
