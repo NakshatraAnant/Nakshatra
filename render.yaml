@@ -26,6 +26,13 @@ services:
         value: info
       - key: APP_SECRET
         generateValue: true
+      # Short-lived signatures (ad click tokens, pen-name mute handles); rotating it only expires those.
+      - key: SESSION_SECRET
+        generateValue: true
+      # Optional: "v1:<base64 32-byte key>". Blank keeps the APP_SECRET-derived key. After setting or rotating,
+      # run scripts/reencrypt-fields.ts against DATABASE_URL, and keep APP_SECRET as it is.
+      - key: FIELD_ENCRYPTION_KEYS
+        sync: false
       # Supabase "Session pooler" connection string (IPv4, port 5432).
       - key: DATABASE_URL
         sync: false

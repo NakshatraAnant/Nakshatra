@@ -58,7 +58,7 @@ export async function partnerRoutes(app: FastifyInstance, ctx: Ctx) {
     const [partner] = await db.select().from(s.partners).where(eq(s.partners.id, partnerId));
     const raw = (req as unknown as { rawBody?: string }).rawBody ?? '';
     const sig = String(req.headers['x-nakshatra-signature'] ?? '');
-    if (!partner || !sig || !safeEqual(sig, hmac(decryptField(ctx.config.appSecret, partner.postbackSecretEnc), raw))) throw new AppError(401, 'bad_signature', 'Signature check failed.');
+    if (!partner || !sig || !safeEqual(sig, hmac(decryptField(ctx.config.fieldKeys, partner.postbackSecretEnc), raw))) throw new AppError(401, 'bad_signature', 'Signature check failed.');
     const body = parse(z.object({ externalId: z.string().min(1).max(100), clickRef: z.string().max(40).optional(), orderPaise: z.number().int(), commissionPaise: z.number().int(), status: z.enum(['pending', 'approved', 'reversed']).optional() }), req.body) as Postback;
     const problem = validPostback(body);
     if (problem) throw badRequest(problem);
@@ -101,7 +101,7 @@ export async function partnerRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireCapability(req, 'commerce');
     const body = parse(z.object({ name: z.string().trim().min(2).max(80), website: z.url().startsWith('https://'), terms: z.string().trim().max(500).default(''), subIdParam: z.string().regex(/^[a-z_]{2,20}$/).default('subid') }), req.body);
     const secret = randomToken(24);
-    const [p] = await db.insert(s.partners).values({ ...body, postbackSecretEnc: encryptField(ctx.config.appSecret, secret), createdBy: a.userId }).returning();
+    const [p] = await db.insert(s.partners).values({ ...body, postbackSecretEnc: encryptField(ctx.config.fieldKeys, secret), createdBy: a.userId }).returning();
     await audit(db, { actorId: a.userId, action: 'partners.created', targetType: 'partner', targetId: p.id, meta: { name: p.name } });
     // The secret is shown once; staff pass it to the partner for signing postbacks.
     return reply.code(201).send({ partner: { id: p.id, name: p.name, postbackUrl: `/api/v1/partners/postback/${p.id}` }, postbackSecret: secret });

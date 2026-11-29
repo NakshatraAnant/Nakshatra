@@ -20,7 +20,7 @@ type Campaign = typeof s.adCampaigns.$inferSelect;
 
 export async function adRoutes(app: FastifyInstance, ctx: Ctx) {
   const db = ctx.db;
-  const clickToken = (campaignId: string, viewer: string, day: string) => hmac(ctx.config.appSecret, `ad-click:${campaignId}:${viewer}:${day}`);
+  const clickToken = (campaignId: string, viewer: string, day: string) => hmac(ctx.config.sessionSecret, `ad-click:${campaignId}:${viewer}:${day}`);
 
   /* ---------------- Serving ---------------- */
 

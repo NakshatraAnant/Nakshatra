@@ -223,7 +223,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
       blocked: rows.map((r) => ({ userId: r.blockedId, ...names.get(r.blockedId) })),
       muted: mutesRows.map((m) => ({ userId: m.mutedId, ...names.get(m.mutedId) })),
       // Pen-name mutes: only the pen name and an opaque handle — never the author's account.
-      mutedPenNames: penRows.map((m) => ({ ref: penMuteRef(ctx.config.appSecret, a.userId, m.authorId), penName: m.penName, createdAt: m.createdAt })),
+      mutedPenNames: penRows.map((m) => ({ ref: penMuteRef(ctx.config.sessionSecret, a.userId, m.authorId), penName: m.penName, createdAt: m.createdAt })),
     };
   });
 
@@ -231,7 +231,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { ref } = parse(z.object({ ref: z.string().regex(/^[a-f0-9]{32}$/) }), req.params);
     const rows = await ctx.db.select({ authorId: s.penMutes.authorId }).from(s.penMutes).where(eq(s.penMutes.muterId, a.userId));
-    const hit = rows.find((r) => penMuteRef(ctx.config.appSecret, a.userId, r.authorId) === ref);
+    const hit = rows.find((r) => penMuteRef(ctx.config.sessionSecret, a.userId, r.authorId) === ref);
     if (!hit) throw notFound('Mute');
     await ctx.db.delete(s.penMutes).where(and(eq(s.penMutes.muterId, a.userId), eq(s.penMutes.authorId, hit.authorId)));
     return { ok: true };

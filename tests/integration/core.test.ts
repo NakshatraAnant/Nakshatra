@@ -120,7 +120,7 @@ describe('security controls', () => {
     const forged = await t.app.inject({ method: 'POST', url: '/api/v1/payments/webhook/dev_simulator', headers: { 'content-type': 'application/json', 'x-nakshatra-signature': 'bad' }, payload: JSON.stringify({ id: 'evt_x', type: 'payment.succeeded', providerRef: 'devpay_x' }) });
     expect(forged.statusCode).toBe(401);
     const body = JSON.stringify({ id: 'evt_unknown_ref', type: 'payment.succeeded', providerRef: 'devpay_none' });
-    const sig = signWebhook(t.ctx.config.appSecret, body);
+    const sig = signWebhook(t.ctx.config.sessionSecret, body);
     const ok1 = await t.app.inject({ method: 'POST', url: '/api/v1/payments/webhook/dev_simulator', headers: { 'content-type': 'application/json', 'x-nakshatra-signature': sig }, payload: body });
     const ok2 = await t.app.inject({ method: 'POST', url: '/api/v1/payments/webhook/dev_simulator', headers: { 'content-type': 'application/json', 'x-nakshatra-signature': sig }, payload: body });
     expect(JSON.parse(ok1.body).status).toBe('ignored');

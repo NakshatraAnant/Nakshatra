@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fieldKeyring, type FieldKeyring } from './lib/crypto';
 
 /** Loads .env (if present) without overriding real environment variables. Skipped under Vitest so tests never depend on a local .env. */
 function loadDotEnv() {
@@ -31,8 +32,16 @@ const schema = z.object({
   /** Dedicated schema for all app tables (e.g. "nakshatra") when sharing a database; unset = public. */
   DATABASE_SCHEMA: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/, 'lower-case letters, digits and underscores').optional(),
   APP_ORIGIN: z.string().url().default('http://localhost:5173'),
-  /** Secret used for HMAC signing (unsubscribe links, dev payment webhooks). */
+  /** Root secret: stored HMAC keys (ad viewer keys, MFA recovery codes) and the legacy field-encryption key. */
   APP_SECRET: z.string().min(32).optional(),
+  /** Optional separate secret for short-lived signatures (ad click tokens, pen-name mute handles, dev payment webhooks). Falls back to APP_SECRET; rotating it only expires those. */
+  SESSION_SECRET: z.string().min(32).optional(),
+  /**
+   * Field-encryption keys, "v2:<base64 32-byte key>,v1:<base64 key>". The first encrypts, all decrypt. Unset = the
+   * legacy key derived from APP_SECRET. Rows written before this existed always decrypt with APP_SECRET, so keep it set.
+   * After adding a key, run scripts/reencrypt-fields.ts, then old keys can be removed.
+   */
+  FIELD_ENCRYPTION_KEYS: z.string().optional(),
   UPLOAD_DIR: z.string().default('./uploads'),
   /** local = files under UPLOAD_DIR; database = bytes in PostgreSQL (for hosts without a persistent disk). */
   STORAGE_DRIVER: z.enum(['local', 'database']).default('local'),
@@ -64,7 +73,7 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 });
 
-export type AppConfig = Omit<z.infer<typeof schema>, 'MODULE_SCOPE'> & { MODULE_SCOPE: 'launch' | 'all'; appSecret: string; isProd: boolean };
+export type AppConfig = Omit<z.infer<typeof schema>, 'MODULE_SCOPE'> & { MODULE_SCOPE: 'launch' | 'all'; appSecret: string; sessionSecret: string; fieldKeys: FieldKeyring; isProd: boolean };
 
 export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof schema>, string>> = {}): AppConfig {
   // Blank values (e.g. `APP_SECRET=` copied from .env.example) mean "not set", not "set to an empty string".
@@ -94,11 +103,16 @@ export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof schema
   if (isProd && c.MAIL_TRANSPORT === 'dev_mailbox' && process.env.ALLOW_DEV_MAILBOX_IN_PRODUCTION !== 'true') {
     throw new Error('MAIL_TRANSPORT=dev_mailbox stores mail locally and cannot be used in production. Set MAIL_TRANSPORT=smtp and SMTP_URL (or ALLOW_DEV_MAILBOX_IN_PRODUCTION=true for a local production-mode trial).');
   }
+  // Development fallback secret is deterministic and clearly non-production.
+  const appSecret = c.APP_SECRET ?? 'dev-only-insecure-secret-change-me-0123456789';
+  let fieldKeys: FieldKeyring;
+  try { fieldKeys = fieldKeyring(appSecret, c.FIELD_ENCRYPTION_KEYS); } catch (e) { throw new Error(`Invalid configuration: ${(e as Error).message}`); }
   return {
     ...c,
     MODULE_SCOPE: c.MODULE_SCOPE ?? (c.NODE_ENV === 'test' ? 'all' : 'launch'),
-    // Development fallback secret is deterministic and clearly non-production.
-    appSecret: c.APP_SECRET ?? 'dev-only-insecure-secret-change-me-0123456789',
+    appSecret,
+    sessionSecret: c.SESSION_SECRET ?? appSecret,
+    fieldKeys,
     isProd,
   };
 }
