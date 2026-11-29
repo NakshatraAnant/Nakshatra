@@ -24,7 +24,8 @@ const PATTERNS: [string, RegExp][] = [
 ];
 
 // Deliberate, documented non-secrets (development-only fallbacks and test fixtures).
-const ALLOW: RegExp[] = [/dev-only-insecure-secret-change-me/, /test-secret-/];
+// AWS's published SigV4 example key (signing test) and CI's throwaway Postgres service password.
+const ALLOW: RegExp[] = [/dev-only-insecure-secret-change-me/, /test-secret-/, /AKIAIOSFODNN7EXAMPLE/, /postgresql:\/\/nakshatra:nakshatra@localhost:5432/];
 
 function* walk(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {
