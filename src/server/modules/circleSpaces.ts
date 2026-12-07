@@ -6,13 +6,13 @@ import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
 import { audit, track } from '../lib/context';
 import { requireAuth } from '../lib/auth';
-import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
+import { badRequest, conflict, forbidden, notFound, parse, parsePatch } from '../lib/http';
 import { notify } from '../lib/notify';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { displayNames } from '../services/identity';
 import { circleMembership, isAdmin, requireCircle } from '../services/circles';
 import { activeTier, hiddenChannels, materialiseSeries } from '../services/circleSpaces';
-import { createPayment, registerPaymentHandlers } from '../lib/payments';
+import { createPayment, registerPaymentHandlers, resumeCheckout } from '../lib/payments';
 import { CIRCLE_TIER_FEE, PAID_RULES as PR, TICKET_FEE, paidSplit, passWindow, rupeesLabel } from '../../shared/paidAccess';
 import { refundDueTickets } from '../services/eventTickets';
 import { FREQUENCIES, RECURRENCE_RULES as RR } from '../../shared/recurrence';
@@ -80,7 +80,7 @@ export async function circleSpaceRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { id, channelId } = parse(z.object({ id: z.uuid(), channelId: z.uuid() }), req.params);
     await requireCircleAdmin(id, a.userId);
-    const body = parse(ChannelBody.partial().extend({ archived: z.boolean().optional() }), req.body);
+    const body = parsePatch(ChannelBody.partial().extend({ archived: z.boolean().optional() }), req.body);
     await screen([body.name ?? '', body.description ?? '']);
     await checkTier(id, body.tierId);
     const { archived, ...rest } = body;
@@ -174,7 +174,7 @@ export async function circleSpaceRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { id, tierId } = parse(z.object({ id: z.uuid(), tierId: z.uuid() }), req.params);
     await requireCircleAdmin(id, a.userId);
-    const body = parse(TierBody.partial().extend({ position: z.number().int().min(1).max(100).optional(), archived: z.literal(true).optional(), pricePaise: z.number().int().min(PR.tierMinPaise).max(PR.tierMaxPaise).nullable().optional() }), req.body);
+    const body = parsePatch(TierBody.partial().extend({ position: z.number().int().min(1).max(100).optional(), archived: z.literal(true).optional(), pricePaise: z.number().int().min(PR.tierMinPaise).max(PR.tierMaxPaise).nullable().optional() }), req.body);
     if (body.pricePaise !== undefined) {
       const { member } = await requireCircle(db, id, a.userId);
       if (member.role !== 'owner') throw forbidden('Only the circle owner can set prices.');
@@ -205,6 +205,8 @@ export async function circleSpaceRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!t) throw notFound('Tier');
     if (!t.pricePaise) throw badRequest('This tier isn’t for sale — the circle owner gives it.');
     if (!paymentsOn()) throw badRequest('Passes can be bought once payments are switched on.');
+    const resumed = await resumeCheckout(ctx, db, a.userId, `tier:${a.userId}:${idempotencyKey}`);
+    if (resumed) return { purchase: { id: resumed.purposeId }, checkout: resumed.checkout, passDays: PR.passDays };
     const [cur] = await db.select({ tierId: s.circleMemberTiers.tierId, source: s.circleMemberTiers.source, pos: s.circleTiers.position }).from(s.circleMemberTiers).innerJoin(s.circleTiers, eq(s.circleTiers.id, s.circleMemberTiers.tierId))
       .where(and(eq(s.circleMemberTiers.circleId, id), eq(s.circleMemberTiers.userId, a.userId), isNull(s.circleTiers.archivedAt), activeTier()));
     if (cur && cur.source === 'assigned' && cur.pos >= t.position) throw conflict('You already have this tier or a higher one.');
@@ -307,6 +309,9 @@ export async function circleSpaceRoutes(app: FastifyInstance, ctx: Ctx) {
     if (e.hostId === a.userId) throw badRequest('You’re hosting this event.');
     if (e.startsAt <= new Date()) throw badRequest('This event has already started.');
     if (ctx.config.PAYMENT_PROVIDER === 'none') throw badRequest('Tickets can be bought once payments are switched on.');
+    // A retry of the same request resumes its checkout (its own pending ticket must not count as "full").
+    const resumed = await resumeCheckout(ctx, db, a.userId, `ticket:${a.userId}:${idempotencyKey}`);
+    if (resumed) return { ticket: { id: resumed.purposeId }, checkout: resumed.checkout };
     const [held] = await db.select().from(s.eventTickets).where(and(eq(s.eventTickets.eventId, e.id), eq(s.eventTickets.userId, a.userId), inArray(s.eventTickets.status, ['paid', 'refund_due'])));
     if (held) throw conflict('You already have a ticket.');
     if (e.capacity) {

@@ -14,6 +14,8 @@ test('close friends + collections: list a friend → close-friends drop seen onl
   await api(a, 'PATCH', 'profile', { visibility: 'public' });
   await api(b, 'POST', `follows/${author.userId}`);
   await api(b, 'PATCH', 'profile', { visibility: 'public' });
+  // Close friends are chosen from connections, which need a follow in both directions.
+  await api(a, 'POST', `follows/${friend.userId}`);
   await api(c, 'POST', `follows/${author.userId}`);
 
   await a.goto('/close-friends');

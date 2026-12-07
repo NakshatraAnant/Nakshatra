@@ -8,6 +8,7 @@ import { deliverOutbox, notify, type NotificationCategory } from '../lib/notify'
 import { expireGifts } from './gifts';
 import { materialiseAllSeries } from './circleSpaces';
 import { refundDueTickets } from './eventTickets';
+import { releaseHeldReferrals } from './referrals';
 
 /**
  * In-process scheduler for time-based state transitions. Each job is idempotent,
@@ -92,6 +93,9 @@ export async function runScheduledJobs(ctx: Ctx, now = new Date()) {
 
   // 6c. Paid tickets for cancelled events are refunded automatically (retries provider failures).
   await job('ticketRefunds', () => refundDueTickets(ctx));
+
+  // 6d. Referrals held only by the monthly reward cap are approved once there is room again.
+  await job('heldReferrals', () => releaseHeldReferrals(ctx, now));
 
   // 7. Retention: sign-in links and sessions are security material; keep them only as long as needed.
   await job('retention', () => runRetention(ctx, now));

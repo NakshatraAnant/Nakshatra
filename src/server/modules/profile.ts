@@ -9,6 +9,7 @@ import { badRequest, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { placeById, searchPlaces, timezoneFor } from '../lib/geo';
 import { awardXp, evaluateAchievements, totalXp } from '../lib/rewards';
+import { evaluateReferral } from '../services/referrals';
 import { BirthDataError, TIME_STANDARDS, normalizeBirth, type TimeStandard } from '../../astro';
 import { levelForXp } from '../../shared/gamification';
 import { createStorage, IMAGE_TYPES } from '../lib/storage';
@@ -104,6 +105,8 @@ export async function saveBirthProfile(ctx: Ctx, userId: string, raw: unknown, i
     }
     await awardXp(ctx, tx, userId, 'cosmic_id_completed');
     await evaluateAchievements(ctx, tx, userId, ['cosmic_id']);
+    // Discovering an identity is one of the referral activation steps (the others re-check on their own actions).
+    await evaluateReferral(ctx, tx, userId);
     await track(tx, userId, 'cosmic_id_completed', { timePrecision: body.timePrecision, locationSource: place.source, update: Boolean(existing) });
     await track(tx, userId, 'chart_calculated', { systems: 2 });
     await audit(tx, { actorId: userId, action: existing ? 'birth_profile.update' : 'birth_profile.create', targetType: 'birth_profile', targetId: bp.id, ip });

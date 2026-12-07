@@ -40,8 +40,13 @@ async function latestPersonas(db: Executor, ids: string[]) {
   return new Map(res.rows.map((r) => [r.user_id, { key: r.archetype_key, scores: r.scores }]));
 }
 
+/** Players still in the game. In a circle game, someone removed, banned or gone from the circle no longer counts. */
 async function activeParticipants(db: Executor, sessionId: string) {
-  return db.select().from(s.gameParticipants).where(and(eq(s.gameParticipants.sessionId, sessionId), isNull(s.gameParticipants.leftAt))).orderBy(s.gameParticipants.joinedAt);
+  const rows = await db.select({ p: s.gameParticipants, circleId: s.gameSessions.circleId, member: s.groupMembers.userId }).from(s.gameParticipants)
+    .innerJoin(s.gameSessions, eq(s.gameSessions.id, s.gameParticipants.sessionId))
+    .leftJoin(s.groupMembers, and(eq(s.groupMembers.groupId, s.gameSessions.circleId), eq(s.groupMembers.userId, s.gameParticipants.userId), eq(s.groupMembers.status, 'active')))
+    .where(and(eq(s.gameParticipants.sessionId, sessionId), isNull(s.gameParticipants.leftAt))).orderBy(s.gameParticipants.joinedAt);
+  return rows.filter((r) => !r.circleId || r.member).map((r) => r.p);
 }
 
 /** Prompt ids used in this circle (or by this host when solo) in the last 30 days, so games feel fresh. */
@@ -133,7 +138,16 @@ async function loadSession(ctx: Ctx, id: string, userId: string) {
   if (!sess) throw notFound('Game');
   const [me] = await ctx.db.select().from(s.gameParticipants).where(and(eq(s.gameParticipants.sessionId, id), eq(s.gameParticipants.userId, userId)));
   const circleOk = sess.circleId ? Boolean(await circleMembership(ctx.db, sess.circleId, userId)) : sess.hostId === userId;
-  if (!circleOk && !me) throw notFound('Game');
+  // A circle game is circle content: only current members see it, even if they played in it before leaving.
+  if (!circleOk && (sess.circleId || !me)) throw notFound('Game');
+  // A host who is no longer in the circle hands the game to the first remaining player, so it can't stall.
+  if (sess.circleId && (sess.status === 'lobby' || sess.status === 'active') && sess.hostId !== userId && !(await circleMembership(ctx.db, sess.circleId, sess.hostId))) {
+    const [next] = await activeParticipants(ctx.db, id);
+    if (next) {
+      const [row] = await ctx.db.update(s.gameSessions).set({ hostId: next.userId }).where(and(eq(s.gameSessions.id, id), eq(s.gameSessions.hostId, sess.hostId))).returning();
+      if (row) Object.assign(sess, row);
+    }
+  }
   // Idle sessions are abandoned rather than left hanging forever.
   if ((sess.status === 'lobby' || sess.status === 'active') && sess.updatedAt < new Date(Date.now() - ABANDON_AFTER_DAYS * 86400000)) {
     const [row] = await ctx.db.update(s.gameSessions).set({ status: 'abandoned', updatedAt: new Date() }).where(eq(s.gameSessions.id, id)).returning();
@@ -384,7 +398,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const names = await displayNames(ctx.db, parts.map((p) => p.userId));
     const round = sess.status === 'active' ? state.rounds![sess.roundIndex] : null;
     const subs = round ? await roundSubs(ctx.db, id, sess.roundIndex) : [];
-    const activeIds = parts.filter((p) => !p.leftAt).map((p) => p.userId);
+    const activeIds = (await activeParticipants(ctx.db, id)).map((p) => p.userId);
     const pending = round ? pendingActors(round, activeIds, subs) : [];
     // In hidden-author rounds the author is the one player who never has to act, so per-player
     // waiting state would reveal them. Only the aggregate count is shared.
@@ -395,7 +409,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
       session: { id: sess.id, status: sess.status, gameKey: sess.gameKey, circleId: sess.circleId, circleName: circle?.name ?? null, hostId: sess.hostId, roundIndex: sess.roundIndex, totalRounds: state.rounds?.length ?? 0, createdAt: sess.createdAt, completedAt: sess.completedAt },
       game: { key: def.key, name: def.name, tagline: def.tagline, howToPlay: def.howToPlay, safety: def.safety, consents: def.consents ?? [], minPlayers: def.minPlayers, maxPlayers: def.maxPlayers, category: def.category },
       me: { joined: Boolean(me && !me.leftAt), isHost: sess.hostId === a.userId, allowReuse: me?.allowReuse ?? false, shareIdentity: me?.shareIdentity ?? false, canAct: Boolean(round && me && !me.leftAt && canAct(round, a.userId)), submission: mySub ? { id: mySub.id, payload: mySub.payload } : null },
-      players: parts.map((p) => ({ userId: p.userId, name: names.get(p.userId)?.displayName ?? 'Player', score: p.score, left: Boolean(p.leftAt), waitingOn: !secretRound && pending.includes(p.userId) })),
+      players: parts.map((p) => ({ userId: p.userId, name: names.get(p.userId)?.displayName ?? 'Player', score: p.score, left: !activeIds.includes(p.userId), waitingOn: !secretRound && pending.includes(p.userId) })),
       round: round ? { index: sess.roundIndex, ...publicRound(round), submitted: subs.length, waitingFor: pending.length, hidesAuthor: secretRound } : null,
       history: (state.rounds ?? []).map((r, i) => ({ index: i, title: r.title, prompt: r.prompt, reveal: state.reveals?.[String(i)] ?? null })).filter((h) => h.reveal),
       summary: state.summary ?? null,

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
 import { track } from '../lib/context';
-import { badRequest, notFound, parse } from '../lib/http';
+import { badRequest, notFound, parse, parsePatch } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { awardXp, evaluateAchievements, grantAchievement } from '../lib/rewards';
 import {
@@ -424,7 +424,7 @@ export async function astroRoutes(app: FastifyInstance, ctx: Ctx) {
   app.patch('/api/v1/timeline/:id', async (req) => {
     const a = requireAuth(req);
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
-    const body = parse(TimelineBody.partial(), req.body);
+    const body = parsePatch(TimelineBody.partial(), req.body);
     const [row] = await ctx.db.update(s.timelineEvents).set({ ...body, updatedAt: new Date() }).where(and(eq(s.timelineEvents.id, id), eq(s.timelineEvents.userId, a.userId))).returning();
     if (!row) throw notFound('Entry');
     return { event: row };

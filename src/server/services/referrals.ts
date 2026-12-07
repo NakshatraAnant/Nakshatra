@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, like, sql } from 'drizzle-orm';
 import type { Executor } from '../db/client';
 import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
@@ -44,6 +44,38 @@ async function hasSocialAction(db: Executor, userId: string, since: Date): Promi
   return false;
 }
 
+const HELD_BY_CAP = 'Monthly referral reward limit';
+
+async function monthlyCap(db: Executor): Promise<number> {
+  const [capRow] = await db.select().from(s.platformSettings).where(eq(s.platformSettings.key, 'referral_monthly_cap'));
+  return typeof capRow?.value === 'number' ? capRow.value : DEFAULT_MONTHLY_CAP;
+}
+
+async function approvedThisMonth(db: Executor, referrerId: string, now = new Date()): Promise<number> {
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.referrals).where(and(eq(s.referrals.referrerId, referrerId), eq(s.referrals.status, 'approved'), gte(s.referrals.decidedAt, monthStart)));
+  return n;
+}
+
+/**
+ * Scheduled: referrals held back only by the monthly cap are approved once the referrer has room again (a new month,
+ * or a raised cap), without waiting for anyone to open a page. Referrers still at their cap are skipped cheaply.
+ */
+export async function releaseHeldReferrals(ctx: Ctx, now = new Date()): Promise<number> {
+  const held = await ctx.db.select({ referrerId: s.referrals.referrerId, referredId: s.referrals.referredId }).from(s.referrals)
+    .where(and(eq(s.referrals.status, 'pending'), like(s.referrals.decisionReason, `${HELD_BY_CAP}%`))).orderBy(s.referrals.createdAt).limit(200);
+  if (!held.length) return 0;
+  const cap = await monthlyCap(ctx.db);
+  let approved = 0;
+  const byReferrer = new Map<string, string[]>();
+  for (const h of held) byReferrer.set(h.referrerId, [...(byReferrer.get(h.referrerId) ?? []), h.referredId]);
+  for (const [referrerId, referred] of byReferrer) {
+    const room = cap - (await approvedThisMonth(ctx.db, referrerId, now));
+    for (const id of referred.slice(0, Math.max(0, room))) if ((await evaluateReferral(ctx, ctx.db, id)) === 'approved') approved++;
+  }
+  return approved;
+}
+
 export async function evaluateReferral(ctx: Ctx, db: Executor, referredId: string): Promise<'approved' | 'pending' | 'rejected' | 'none'> {
   const [ref] = await db.select().from(s.referrals).where(eq(s.referrals.referredId, referredId));
   if (!ref || ref.status !== 'pending') return ref ? (ref.status as 'approved' | 'rejected') : 'none';
@@ -59,7 +91,7 @@ export async function evaluateReferral(ctx: Ctx, db: Executor, referredId: strin
   }
   const deadline = new Date(referred.createdAt.getTime() + REFERRAL_WINDOW_DAYS * 86400000);
   // A referral already held back only by the monthly cap was activated in time; the window no longer applies.
-  const heldByCap = ref.decisionReason?.startsWith('Monthly referral reward limit') ?? false;
+  const heldByCap = ref.decisionReason?.startsWith(HELD_BY_CAP) ?? false;
   if (!heldByCap && new Date() > deadline) {
     await decide('rejected', `Not activated within ${REFERRAL_WINDOW_DAYS} days`);
     return 'rejected';
@@ -69,12 +101,9 @@ export async function evaluateReferral(ctx: Ctx, db: Executor, referredId: strin
   const [birth] = await db.select({ id: s.birthProfiles.id }).from(s.birthProfiles).where(eq(s.birthProfiles.userId, referredId)).limit(1);
   if (!assessment && !birth) return 'pending';
   if (!(await hasSocialAction(db, referredId, referred.createdAt))) return 'pending';
-  const [capRow] = await db.select().from(s.platformSettings).where(eq(s.platformSettings.key, 'referral_monthly_cap'));
-  const cap = typeof capRow?.value === 'number' ? capRow.value : DEFAULT_MONTHLY_CAP;
-  const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.referrals).where(and(eq(s.referrals.referrerId, referrer.id), eq(s.referrals.status, 'approved'), gte(s.referrals.decidedAt, monthStart)));
-  if (n >= cap) {
-    await decide('pending', 'Monthly referral reward limit reached; it will be reviewed next month');
+  const cap = await monthlyCap(db);
+  if ((await approvedThisMonth(db, referrer.id)) >= cap) {
+    await decide('pending', `${HELD_BY_CAP} reached; it will be reviewed next month`);
     return 'pending';
   }
   const points = await awardXp(ctx, db, referrer.id, 'referral_activated', { sourceId: referredId });

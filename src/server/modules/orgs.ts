@@ -108,14 +108,25 @@ export async function orgRoutes(app: FastifyInstance, ctx: Ctx) {
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
     const { me } = await requireOrg(id, a.userId);
     if (me.role === 'owner') throw badRequest('Make someone else the owner before leaving.');
-    await removeFromOrg(id, a.userId);
+    const [owner] = await db.select({ userId: s.orgMembers.userId }).from(s.orgMembers).where(and(eq(s.orgMembers.orgId, id), eq(s.orgMembers.role, 'owner')));
+    await removeFromOrg(id, a.userId, owner?.userId ?? null);
     return { ok: true };
   });
 
-  async function removeFromOrg(orgId: string, userId: string) {
+  /**
+   * Removes someone from the organisation and its circles. Circles they own pass to `heirId` (the admin removing them,
+   * or the org owner when they leave), so no org circle is left owned by someone outside the organisation.
+   */
+  async function removeFromOrg(orgId: string, userId: string, heirId: string | null) {
     await db.transaction(async (tx) => {
-      const circles = (await tx.select({ id: s.groups.id }).from(s.groups).where(eq(s.groups.orgId, orgId))).map((r) => r.id);
-      if (circles.length) await tx.delete(s.groupMembers).where(and(eq(s.groupMembers.userId, userId), inArray(s.groupMembers.groupId, circles), sql`${s.groupMembers.role} <> 'owner'`));
+      const circles = await tx.select({ id: s.groups.id, ownerId: s.groups.ownerId }).from(s.groups).where(eq(s.groups.orgId, orgId));
+      for (const c of circles.filter((x) => x.ownerId === userId && heirId)) {
+        await tx.update(s.groups).set({ ownerId: heirId! }).where(eq(s.groups.id, c.id));
+        await tx.insert(s.groupMembers).values({ groupId: c.id, userId: heirId!, role: 'owner', status: 'active' })
+          .onConflictDoUpdate({ target: [s.groupMembers.groupId, s.groupMembers.userId], set: { role: 'owner', status: 'active' } });
+      }
+      const ids = circles.map((c) => c.id);
+      if (ids.length) await tx.delete(s.groupMembers).where(and(eq(s.groupMembers.userId, userId), inArray(s.groupMembers.groupId, ids), heirId ? undefined : sql`${s.groupMembers.role} <> 'owner'`));
       await tx.delete(s.orgMembers).where(and(eq(s.orgMembers.orgId, orgId), eq(s.orgMembers.userId, userId)));
     });
   }
@@ -132,7 +143,7 @@ export async function orgRoutes(app: FastifyInstance, ctx: Ctx) {
     if (action !== 'remove' && me.role !== 'owner') throw forbidden('Only the owner can change roles.');
     if (action === 'remove' && target.role === 'admin' && me.role !== 'owner') throw forbidden('Only the owner can remove an admin.');
     const where = and(eq(s.orgMembers.orgId, id), eq(s.orgMembers.userId, userId));
-    if (action === 'remove') await removeFromOrg(id, userId);
+    if (action === 'remove') await removeFromOrg(id, userId, a.userId);
     if (action === 'make_admin') await db.update(s.orgMembers).set({ role: 'admin' }).where(where);
     if (action === 'remove_admin') await db.update(s.orgMembers).set({ role: 'member' }).where(where);
     if (action === 'make_owner') await db.transaction(async (tx) => {
@@ -222,6 +233,8 @@ export async function orgRoutes(app: FastifyInstance, ctx: Ctx) {
     const [m] = await db.select().from(s.groupMembers).where(and(eq(s.groupMembers.groupId, circleId), eq(s.groupMembers.userId, a.userId)));
     if (m?.status === 'banned') throw forbidden('You can’t join this circle.');
     if (!m) await db.insert(s.groupMembers).values({ groupId: circleId, userId: a.userId, role: 'member', status: 'active' });
+    // Org members need no approval, so a request still waiting becomes membership.
+    else if (m.status === 'pending') await db.update(s.groupMembers).set({ status: 'active' }).where(and(eq(s.groupMembers.groupId, circleId), eq(s.groupMembers.userId, a.userId)));
     return { circleId };
   });
 

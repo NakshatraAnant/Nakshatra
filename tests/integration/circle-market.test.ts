@@ -51,6 +51,9 @@ describe('Circle market', () => {
     expect((await buyer.c.get(base)).listings.find((l: { id: string }) => l.id === listing.id).status).toBe('reserved');
 
     await seller.c.patch(`${base}/${listing.id}`, { status: 'closed' });
+    // Changing only the status leaves the price and condition alone.
+    expect((await seller.c.get(`${base}/${listing.id}`)).listing).toMatchObject({ status: 'closed', pricePaise: 45000, condition: 'good' });
+    expect((await seller.c.req('PATCH', `${base}/${listing.id}`, { pricePaise: null })).status).toBe(400); // a sale needs a price
     expect((await second.c.get(base)).listings.map((l: { id: string }) => l.id)).not.toContain(listing.id);
 
     // Blocks hide listings both ways; circle moderators can remove anything.

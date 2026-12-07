@@ -65,6 +65,18 @@ export async function createPayment(ctx: Ctx, db: Executor, p: { userId: string;
   return { paymentId: row.id, provider: row.provider, amountPaise: row.amountPaise, status: row.status, checkoutPath: `/pay/dev/${row.id}`, isSimulated: true };
 }
 
+/**
+ * A retried checkout request (same idempotency key) gets the checkout it already started, with the id of the purchase
+ * row it created, instead of a second purchase row and a "key reused" conflict. Call it before creating the purchase row
+ * and before checks (capacity, daily caps) that the first attempt's own pending row would trip.
+ */
+export async function resumeCheckout(ctx: Ctx, db: Executor, userId: string, idempotencyKey: string): Promise<{ purposeId: string; checkout: CheckoutInfo } | null> {
+  const [row] = await db.select().from(payments).where(and(eq(payments.idempotencyKey, idempotencyKey), eq(payments.userId, userId)));
+  if (!row) return null;
+  if (row.status === 'cancelled') throw conflict('That checkout expired. Start again to buy it.');
+  return { purposeId: row.purposeId, checkout: await createPayment(ctx, db, { userId, purpose: row.purpose as PaymentPurpose, purposeId: row.purposeId, amountPaise: row.amountPaise, idempotencyKey }) };
+}
+
 /** Razorpay: create (or reuse) the payment row and a provider order; the browser then opens Razorpay Checkout. */
 async function createRazorpayPayment(ctx: Ctx, db: Executor, p: { userId: string; purpose: PaymentPurpose; purposeId: string; amountPaise: number; idempotencyKey: string }): Promise<CheckoutInfo> {
   const existing = (await db.select().from(payments).where(eq(payments.idempotencyKey, p.idempotencyKey)))[0];

@@ -86,6 +86,26 @@ describe('Creator pages', () => {
     expect((await fan.c.req('POST', `/api/v1/creators/${cr.handle}/tips`, { amountPaise: 5000, idempotencyKey: key() })).status).toBe(400);
   });
 
+  it('a retried tip request resumes its checkout, but not past the creator switching tips off or an expired checkout', async () => {
+    const cr = await signup(t, 'Retry Creator', { birth: false });
+    const fan = await signup(t, 'Retry Fan', { birth: false });
+    await cr.c.put('/api/v1/creators/me', { headline: 'Retries', tipsEnabled: true });
+    const tip = (k: string) => fan.c.req('POST', `/api/v1/creators/${cr.handle}/tips`, { amountPaise: 500000, idempotencyKey: k });
+    const k1 = key();
+    const first = (await tip(k1)).body;
+    expect((await tip(key())).status).toBe(200); // the daily cap is now used up by two pending tips
+    const retry = await tip(k1); // its own pending tip must not count against the cap
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ tip: { id: first.tip.id }, checkout: { paymentId: first.checkout.paymentId } });
+    expect((await t.ctx.db.select().from(s.creatorTips).where(eq(s.creatorTips.fromUserId, fan.userId)))).toHaveLength(2);
+    expect((await tip(key())).status).toBe(400); // a new request still hits the cap
+
+    await t.ctx.db.update(s.payments).set({ status: 'cancelled' }).where(eq(s.payments.id, first.checkout.paymentId));
+    expect((await tip(k1)).status).toBe(409); // expired checkouts are not reopened
+    await cr.c.put('/api/v1/creators/me', { headline: 'Retries', tipsEnabled: false });
+    expect((await tip(k1)).status).toBe(400); // a retry can't get round tips being switched off
+  });
+
   it('tips are unavailable (not faked) when payments are off', async () => {
     const off = await makeApp({ PAYMENT_PROVIDER: 'none' });
     try {

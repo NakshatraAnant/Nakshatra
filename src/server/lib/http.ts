@@ -29,6 +29,18 @@ export function parse<T extends ZodType>(schema: T, data: unknown): z.infer<T> {
   return r.data;
 }
 
+/**
+ * For edits (PATCH): parses like `parse`, then keeps only the top-level fields the client actually sent.
+ * Zod 4's `.partial()` still applies `.default()`s, so without this an edit that sends only a title would reset
+ * every defaulted field (description, visibility, colour, kind, price…) to its default.
+ */
+export function parsePatch<T extends ZodType>(schema: T, data: unknown): Partial<z.infer<T>> {
+  const out = parse(schema, data) as Record<string, unknown>;
+  const sent = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  for (const k of Object.keys(out)) if (!Object.prototype.hasOwnProperty.call(sent, k)) delete out[k];
+  return out as Partial<z.infer<T>>;
+}
+
 const DB_INPUT_ERRORS: Record<string, { status: number; code: string; message: string }> = {
   '23503': { status: 404, code: 'not_found', message: 'That no longer exists.' },
   '23505': { status: 409, code: 'conflict', message: 'That was already done. Refresh and try again.' },

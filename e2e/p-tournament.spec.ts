@@ -9,9 +9,12 @@ test('tournament: host invites a friend → friend joins, plays a timed run → 
   const wa = watchErrors(a);
   const wb = watchErrors(b);
   const host = await quickUser(a, 'CupHost');
-  await quickUser(b, 'CupPlayer');
+  const player = await quickUser(b, 'CupPlayer');
   await api(a, 'PATCH', 'profile', { visibility: 'public' });
+  await api(b, 'PATCH', 'profile', { visibility: 'public' });
+  // Tournament invites go to connections, which need a follow in both directions.
   await api(b, 'POST', `follows/${host.userId}`);
+  await api(a, 'POST', `follows/${player.userId}`);
 
   await a.goto('/play');
   await a.getByRole('link', { name: 'Tournaments' }).click();
