@@ -1,18 +1,19 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { BrandLoader } from './components/brand/BrandMark';
 import { createBrowserRouter, Outlet, useRouteError, Link, Navigate } from 'react-router';
 import { AppShell, PublicShell } from './components/layout/AppShell';
 import { ToastProvider } from './components/ui/overlays';
 import { CelebrationProvider } from './components/motion';
 import { LoadingBlock } from './components/ui/feedback';
 import { I18nProvider } from './lib/i18n';
-import { RequireAuth, useMe, usePreferenceEffects } from './lib/session';
+import { RequireAuth, signedInBeforeHere, useMe, usePreferenceEffects } from './lib/session';
 import { Button } from './components/ui/primitives';
 
 /** Route-chunk fallback: the brand loading emblem (its motion is CSS, stilled under reduced motion) over skeleton lines. */
 function RouteLoading() {
   return (
     <div className="py-10" aria-busy="true">
-      <img src="/visual/brand/nakshatra-loading-emblem.svg" alt="" aria-hidden="true" width={56} height={56} className="loading-emblem mx-auto mb-6 h-14 w-14" />
+      <BrandLoader size={56} className="mx-auto mb-6 block" />
       <LoadingBlock lines={4} />
     </div>
   );
@@ -100,11 +101,20 @@ function RouteError({ notFound = false }: { notFound?: boolean }) {
   );
 }
 
+// One component for both branches below, so the page is not remounted when the session check finishes.
+const LandingPage = lazy(() => landing().then((m) => ({ default: m.Landing })));
+const landingEl = () => <Suspense fallback={<RouteLoading />}><LandingPage /></Suspense>;
+
 function Home() {
+  // Fetch the landing page's code while the session check is in flight, not after it (they used to run one after
+  // the other, which put a phone's first paint past 2.5 s).
+  void landing();
   const me = useMe();
-  if (me.isLoading) return null;
+  // A device where nobody has signed in sees the landing page at once instead of a blank screen while the session
+  // check runs; if that check does find a member, the redirect below still happens.
+  if (me.isLoading) return signedInBeforeHere() ? null : landingEl();
   if (me.data?.user) return <Navigate to={me.data.user.onboardingComplete ? '/home' : '/onboarding'} replace />;
-  return page(landing, 'Landing');
+  return landingEl();
 }
 
 const authed = (el: ReactNode, opts: { onboarding?: boolean; staff?: boolean } = {}) => <RequireAuth {...opts}>{el}</RequireAuth>;

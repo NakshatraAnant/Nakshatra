@@ -12,7 +12,7 @@ import { checkPlanEligibility } from './memberships';
 import { requireAuth } from '../lib/auth';
 import { randomToken } from '../lib/crypto';
 import { notify } from '../lib/notify';
-import { createPayment, registerPaymentHandlers, requestRefund } from '../lib/payments';
+import { createPayment, registerPaymentHandlers, requestRefund, resumeCheckout } from '../lib/payments';
 import { textRelevance } from '../services/ranking';
 import { displayNames, currentChart } from '../services/identity';
 import { grantCourseEnrollment } from './learning';
@@ -438,6 +438,11 @@ export async function commerceRoutes(app: FastifyInstance, ctx: Ctx) {
     const { planKey, idempotencyKey } = parse(z.object({ planKey: z.string(), idempotencyKey: z.string().min(8).max(80) }), req.body);
     const [plan] = await ctx.db.select().from(s.subscriptionPlans).where(and(eq(s.subscriptionPlans.key, planKey), eq(s.subscriptionPlans.active, true)));
     if (!plan) throw notFound('Plan');
+    const resumed = await resumeCheckout(ctx, ctx.db, a.userId, `sub:${a.userId}:${idempotencyKey}`);
+    if (resumed) {
+      const [sub] = await ctx.db.select().from(s.subscriptions).where(and(eq(s.subscriptions.id, resumed.purposeId), eq(s.subscriptions.userId, a.userId)));
+      if (sub) return { subscription: sub, checkout: resumed.checkout };
+    }
     const active = await ctx.db.select().from(s.subscriptions).where(and(eq(s.subscriptions.userId, a.userId), inArray(s.subscriptions.status, ['active', 'past_due'])));
     if (active.length) throw conflict('You already have an active subscription.');
     if ((await plusStatus(ctx.db, a.userId)).via === 'shared') throw conflict('You already have Nakshatra+ through a Duo membership. Leave it first if you want your own.');

@@ -68,10 +68,13 @@ test('collaborative drop: start, invite, accept, write a line, publish once; cir
   const a = await ctxA.newPage();
   const b = await ctxB.newPage();
   const w = watchErrors(a);
-  await quickUser(a, 'Opener');
+  const opener = await quickUser(a, 'Opener');
   const friend = await quickUser(b, 'Closer');
+  await api(a, 'PATCH', 'profile', { visibility: 'public' });
   await api(b, 'PATCH', 'profile', { visibility: 'public' });
+  // Collaborative Drop invites go to connections, which need a follow in both directions.
   await api(a, 'POST', 'follows/' + friend.userId);
+  await api(b, 'POST', 'follows/' + opener.userId);
 
   await a.goto('/create/together');
   await a.getByLabel('Your opening').fill('Best small joy this week?');

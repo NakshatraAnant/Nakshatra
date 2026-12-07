@@ -36,10 +36,13 @@ test('reduced motion: CSS animation is disabled and scenes do not run continuous
   const page = await ctx.newPage();
   await quickUser(page, 'Calm');
   await page.goto('/cosmic-id');
+  // The 2D information remains fully available
+  const layer = page.getByRole('list', { name: 'Identity layers' }).getByRole('button').first();
+  await expect(layer).toBeVisible();
+  // Selecting a layer opens a panel that normally rises in; with reduced motion its animation is switched off.
+  await layer.click();
   const dur = await page.locator('.rise-in').first().evaluate((el) => getComputedStyle(el).animationDuration);
   expect(parseFloat(dur)).toBeLessThanOrEqual(0.01);
-  // The 2D information remains fully available
-  await expect(page.getByRole('list', { name: 'Identity layers' }).getByRole('button').first()).toBeVisible();
   // A canvas frame should not keep changing when motion is reduced (frameloop on demand)
   const canvas = page.locator('canvas').first();
   if (await canvas.count()) {

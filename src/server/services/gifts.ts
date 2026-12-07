@@ -44,7 +44,11 @@ export async function createGiftClaim(ctx: Ctx, tx: Executor, o: typeof s.orders
     `${o.giftMessage ? `“${o.giftMessage}”\n\n` : ''}Someone sent you “${item.title}” on Nakshatra.\n\nClaim it here (sign in or create an account with this email address): ${ctx.config.APP_ORIGIN}/gifts/claim/${token}\n\nThis gift can be claimed until ${claim.expiresAt.toDateString()}.`);
   // A verified member with this email gets it straight away; nobody else can.
   const [recipient] = await tx.select({ id: s.users.id, verified: s.users.emailVerifiedAt }).from(s.users).where(and(sql`lower(${s.users.email}) = ${email}`, eq(s.users.status, 'active')));
-  if (recipient?.verified) await claimGift(ctx, tx, claim.id, recipient.id).catch(() => undefined);
+  if (recipient?.verified) {
+    // In a savepoint: a failed claim (already owned, a bad row) must roll back alone, never the payment.
+    await (tx as unknown as { transaction: (fn: (sp: Executor) => Promise<unknown>) => Promise<unknown> })
+      .transaction((sp) => claimGift(ctx, sp, claim.id, recipient.id)).catch(() => undefined);
+  }
 }
 
 /**

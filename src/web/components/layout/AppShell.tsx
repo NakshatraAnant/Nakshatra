@@ -233,7 +233,9 @@ export function PublicShell({ children }: { children: ReactNode }) {
           <Link to="/personality" className="hidden rounded-full border border-line-strong px-4 py-2 font-semibold text-fg hover:border-fg-3 sm:inline">Take the test</Link>
         </nav>
       </header>
-      <main id="main" className="mx-auto max-w-6xl px-4 pb-16 md:px-8"><PublicGate>{children}</PublicGate></main>
+      {/* At least a screen tall, so the footer never paints mid-screen while a page's code loads and then jumps
+          down (measured: 0.2 layout shift on /personality on a phone before this). */}
+      <main id="main" className="mx-auto min-h-[calc(100dvh-5rem)] max-w-6xl px-4 pb-16 md:px-8"><PublicGate>{children}</PublicGate></main>
       <footer className="mx-auto max-w-6xl border-t border-line px-4 py-10 text-[13px] leading-relaxed text-fg-3 md:px-8">
         <div className="flex flex-wrap gap-4">
           <Link to="/legal/terms" className="hover:text-fg-2">Terms</Link>

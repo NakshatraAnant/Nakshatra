@@ -60,6 +60,28 @@ describe('Organisations', () => {
     expect((await ownerA.c.req('GET', `/api/v1/orgs/${a.id}`)).status).toBe(404);
   });
 
+  it('circles owned by someone who leaves or is removed pass to someone still in the organisation', async () => {
+    const staff = await signup(t, 'Org Staff 2', { birth: false });
+    await makeAdmin(t, staff.userId);
+    const owner = await signup(t, 'Org Owner 2', { birth: false });
+    const admin = await signup(t, 'Org Admin 2', { birth: false });
+    const member = await signup(t, 'Org Member 2', { birth: false });
+    const org = (await staff.c.post('/api/v1/admin/orgs', { name: 'Gamma', kind: 'company', ownerEmail: await email(owner) }, 201)).org;
+    const { token } = await owner.c.post(`/api/v1/orgs/${org.id}/invites`, {});
+    for (const u of [admin, member]) await u.c.post(`/api/v1/org-invites/${token}/accept`);
+    await owner.c.post(`/api/v1/orgs/${org.id}/members/${admin.userId}`, { action: 'make_admin' });
+    const ownerOf = async (id: string) => (await t.ctx.db.select().from(s.groups).where(eq(s.groups.id, id)))[0].ownerId;
+
+    // An admin who leaves hands their circle to the org owner.
+    const { circle: c1 } = await admin.c.post(`/api/v1/orgs/${org.id}/circles`, { name: 'Admin club' }, 201);
+    await member.c.post(`/api/v1/orgs/${org.id}/circles/${c1.id}/join`);
+    await admin.c.post(`/api/v1/orgs/${org.id}/leave`);
+    expect(await ownerOf(c1.id)).toBe(owner.userId);
+    expect((await admin.c.req('GET', `/api/v1/circles/${c1.id}`)).status).toBe(404);
+    expect((await owner.c.get(`/api/v1/circles/${c1.id}`)).circle.name).toBe('Admin club');
+    expect((await member.c.get(`/api/v1/circles/${c1.id}`)).circle.name).toBe('Admin club'); // members keep their circle
+  });
+
   it('domain-restricted invites; insights are aggregate-only, opt-in and need five people; members never see each other’s results', async () => {
     const staff = await signup(t, 'Org Staff 2', { birth: false });
     await makeAdmin(t, staff.userId);

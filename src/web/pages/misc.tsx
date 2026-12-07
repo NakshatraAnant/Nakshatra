@@ -225,6 +225,8 @@ export function Terms() {
       <p>Circles are visible only to their members. Circle owners and admins manage invites and membership. Game rounds that hide an author reveal the author only when the round closes, as the game describes.</p>
       <h2>Points, quests and rewards</h2>
       <p>Points, levels, quests, streaks, season rewards and play points have no cash value. They cannot be bought, sold, transferred or redeemed for money. We may correct rewards earned through bugs or abuse.</p>
+      <h2>Inviting friends</h2>
+      <p>You earn 100 points when someone joins with your invite link and, within 30 days of signing up, verifies their email, discovers an identity (the assessment or birth details) and takes one part in the community (a Thought Drop, a prompt answer, a finished game or joining a circle). Signing up alone earns nothing. Accounts that look like the same person, such as email aliases, don’t count. Rewards stop at 10 a month by default; invites past that are held and looked at again the next month. Invite points have no cash value, like all points.</p>
       <h2>Paid items</h2>
       <p>Paid items are currently shown as a preview and cannot be bought. If purchasing opens, prices will be shown in Indian rupees before payment, card details will be handled only by the payment provider, and refund rules will be published before the first sale.</p>
       <h2>Your content</h2>

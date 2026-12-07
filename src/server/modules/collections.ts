@@ -5,7 +5,7 @@ import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
 import { track } from '../lib/context';
 import { requireAuth } from '../lib/auth';
-import { badRequest, conflict, notFound, parse } from '../lib/http';
+import { badRequest, conflict, notFound, parse, parsePatch } from '../lib/http';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { displayNames, isBlockedEitherWay, mutualFollowIds, relationOf } from '../services/identity';
 import { canViewPost, hydratePosts } from './social';
@@ -97,7 +97,7 @@ export async function collectionRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
     await ownCollection(a.userId, id);
-    const body = parse(Body.partial(), req.body);
+    const body = parsePatch(Body.partial(), req.body);
     await screen([body.name ?? '', body.description ?? '']);
     await db.update(s.postCollections).set({ ...body, updatedAt: new Date() }).where(eq(s.postCollections.id, id));
     return { ok: true };

@@ -5,7 +5,7 @@ import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
 import { audit, track } from '../lib/context';
 import { requireAuth } from '../lib/auth';
-import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
+import { badRequest, conflict, forbidden, notFound, parse, parsePatch } from '../lib/http';
 import { notify } from '../lib/notify';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { displayNames } from '../services/identity';
@@ -111,8 +111,12 @@ export async function circleMarketRoutes(app: FastifyInstance, ctx: Ctx) {
     const { l, mine } = await load(id, listingId, a.userId);
     if (!mine) throw forbidden('Only the person who listed it can change it.');
     if (l.status === 'removed') throw badRequest('This listing was removed by a moderator.');
-    const body = parse(Body.pick({ title: true, description: true, pricePaise: true, condition: true }).partial().extend({ status: z.enum(['active', 'reserved', 'closed']).optional() }), req.body);
+    const body = parsePatch(Body.pick({ title: true, description: true, pricePaise: true, condition: true }).partial().extend({ status: z.enum(['active', 'reserved', 'closed']).optional() }), req.body);
     await check([body.title ?? '', body.description ?? '']);
+    // Same rules as creating: only items for sale carry a price, and a "wanted" post has no condition.
+    if (l.kind !== 'sell') delete body.pricePaise;
+    else if (body.pricePaise === null) throw badRequest('Add a price, or list it as free or a swap.');
+    if (l.kind === 'wanted') delete body.condition;
     await db.update(s.circleListings).set({ ...body, updatedAt: new Date() }).where(eq(s.circleListings.id, listingId));
     return { ok: true };
   });
@@ -171,6 +175,8 @@ export async function circleMarketRoutes(app: FastifyInstance, ctx: Ctx) {
     if (decision === 'accept') {
       const [other] = await db.select().from(s.listingInterests).where(and(eq(s.listingInterests.listingId, listingId), eq(s.listingInterests.status, 'accepted'), ne(s.listingInterests.userId, userId)));
       if (other) throw conflict('You’ve already accepted someone. Decline them first to choose someone else.');
+      // Accepting the person already accepted again is harmless; anyone else needs the listing open.
+      if (l.status !== 'active' && i.status !== 'accepted') throw badRequest('Reopen the listing before accepting someone.');
       await db.update(s.listingInterests).set({ status: 'accepted' }).where(and(eq(s.listingInterests.listingId, listingId), eq(s.listingInterests.userId, userId)));
       await db.update(s.circleListings).set({ status: 'reserved', updatedAt: new Date() }).where(and(eq(s.circleListings.id, listingId), eq(s.circleListings.status, 'active')));
       await notify(ctx, db, { userId, category: 'circles', title: `Your interest in “${l.title}” was accepted`, body: 'Message the seller on the listing to arrange things. Meet somewhere public.', link: `/circles/${id}/market/${listingId}`, dedupeKey: `listing-accept:${listingId}:${userId}` });

@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { Client, makeApp, signup, type TestApp } from './harness';
 import * as s from '../../src/server/db/schema';
 import { QUESTIONS } from '../../src/shared/personality';
+import { runScheduledJobs } from '../../src/server/services/scheduler';
 
 let t: TestApp;
 beforeAll(async () => { t = await makeApp(); });
@@ -333,6 +334,47 @@ describe('Rituals, referrals and offers', () => {
     await selfRef.post('/api/v1/personality/assessment', { answers: answers() });
     hist = await ref.c.get('/api/v1/referrals');
     expect(hist.history.find((h: { name: string }) => h.name === 'Alt').status).toBe('rejected');
+  });
+
+  it('approves a referral the moment the last activation step happens, even when that step is adding birth details', async () => {
+    const ref = await member('Birth Referrer');
+    const { code } = await ref.c.get('/api/v1/referrals');
+    const friend = await signup(t, 'Birth Invited', { birth: false, referralCode: code });
+    const status = async () => (await t.ctx.db.select().from(s.referrals).where(eq(s.referrals.referredId, friend.userId)))[0].status;
+    await friend.c.post('/api/v1/social-rituals/daily_choice/respond', { optionId: 'a' });
+    expect(await status()).toBe('pending'); // no identity yet
+    await friend.c.put('/api/v1/birth-profile', { date: '1994-02-03', time: null, timePrecision: 'unknown', place: { kind: 'manual', name: 'Pune, India', latitude: 18.52, longitude: 73.86, timezone: 'Asia/Kolkata' }, consentBirthData: true });
+    expect(await status()).toBe('approved'); // without the referrer opening their invite page
+    expect((await t.ctx.db.select().from(s.xpLedger).where(and(eq(s.xpLedger.userId, ref.userId), eq(s.xpLedger.rule, 'referral_activated'))))).toHaveLength(1);
+  });
+
+  it('a referral held by the monthly cap is approved by the scheduler once there is room, exactly once', async () => {
+    const setCap = (value: number) => t.ctx.db.insert(s.platformSettings).values({ key: 'referral_monthly_cap', value }).onConflictDoUpdate({ target: s.platformSettings.key, set: { value } });
+    await setCap(1);
+    try {
+      const ref = await member('Capped Referrer');
+      const { code } = await ref.c.get('/api/v1/referrals');
+      const activate = async (name: string) => {
+        const f = await signup(t, name, { birth: false, referralCode: code });
+        await assess(f.c);
+        await f.c.post('/api/v1/social-rituals/daily_choice/respond', { optionId: 'a' });
+        return f;
+      };
+      await activate('Capped One');
+      const second = await activate('Capped Two');
+      const row = async () => (await t.ctx.db.select().from(s.referrals).where(eq(s.referrals.referredId, second.userId)))[0];
+      expect(await row()).toMatchObject({ status: 'pending' });
+      expect((await row()).decisionReason).toMatch(/^Monthly referral reward limit/);
+      await runScheduledJobs(t.ctx);
+      expect((await row()).status).toBe('pending'); // still no room this month
+      await setCap(2);
+      await runScheduledJobs(t.ctx);
+      await runScheduledJobs(t.ctx);
+      expect((await row()).status).toBe('approved');
+      expect((await t.ctx.db.select().from(s.xpLedger).where(and(eq(s.xpLedger.userId, ref.userId), eq(s.xpLedger.rule, 'referral_activated'))))).toHaveLength(2);
+    } finally {
+      await t.ctx.db.delete(s.platformSettings).where(eq(s.platformSettings.key, 'referral_monthly_cap'));
+    }
   });
 
   it('gates the identity report on an assessment and unlocks purchased card styles via entitlements', async () => {

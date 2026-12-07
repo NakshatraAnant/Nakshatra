@@ -47,6 +47,10 @@ describe('Circle channels', () => {
     expect(list.channels.map((c: { name: string; canPost: boolean }) => `${c.name}:${c.canPost}`)).toEqual(['General:true', 'Books:true', 'News:false']);
     expect((await outsider.c.req('GET', `/api/v1/circles/${circle.id}/channels`)).status).toBe(404);
 
+    // Renaming changes only the name: an announcements channel stays one (and keeps its description).
+    await owner.c.patch(`/api/v1/circles/${circle.id}/channels/${news.id}`, { name: 'Notices' });
+    expect((await post(m.c, circle.id, 'Sneaky post', news.id)).status).toBe(403);
+    expect((await m.c.get(`/api/v1/circles/${circle.id}/channels`)).channels.find((c: { id: string }) => c.id === news.id)).toMatchObject({ name: 'Notices', canPost: false });
     await owner.c.patch(`/api/v1/circles/${circle.id}/channels/${books.id}`, { archived: true });
     expect(await feed('?channel=general')).toContain('Reading Gitanjali');
   });

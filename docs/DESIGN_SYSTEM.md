@@ -1,5 +1,7 @@
 # Design system
 
+> **Superseded (2026-12-04):** see `NAKSHATRA_DESIGN_SYSTEM.md` at the repository root. The direction below (Cormorant, Figtree, gold) predates the Neel & Kora refresh of 2026-11-29; its component list is still accurate.
+
 Source of truth: `src/web/styles/app.css` (tokens) and `src/web/components/ui/*` (components). Tailwind v4 utilities map to **semantic tokens**, so every page themes consistently.
 
 ## Direction

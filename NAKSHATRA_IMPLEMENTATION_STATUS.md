@@ -2,6 +2,26 @@
 
 _Checkpoint: 2026-10-25. Source of truth for resuming work. Verify against the working tree before trusting it._
 
+## Update 2026-12-04 (verified final state)
+- Audit and fix pass. Seven defects fixed, each with a regression test; details in `NAKSHATRA_FINAL_COMPLETION_REPORT.md` §3:
+  - PATCH routes resetting unsent fields, fixed by the new `parsePatch` helper (channels, tiers, collections, timeline, market)
+  - market accept order
+  - checkout retries skipping validity checks
+  - removed circle members keeping game access
+  - games stalling on removed players
+  - referral not re-checked after birth details
+  - cap-held referrals never released (new scheduler job `heldReferrals`)
+- Terms: an "Inviting friends" section matching the referral rules.
+- Gates on 2026-12-04:
+  - typecheck ✅
+  - lint ✅
+  - secret scan ✅ (620 files)
+  - build ✅
+  - Vitest ✅ 491/491 (75 files)
+  - Playwright ✅ all 58 across three runs; 4 specs updated for the mutual-follow and design changes of 29–30 November (see `NAKSHATRA_TEST_RESULTS.md`)
+- New documents: `NAKSHATRA_FINAL_COMPLETION_REPORT.md`, `NAKSHATRA_REMAINING_WORK.md` (the current list of open items, superseding "Remaining" below), `NAKSHATRA_DEPLOYMENT_RUNBOOK.md`, `NAKSHATRA_TEST_RESULTS.md`.
+- Not committed at the time of writing.
+
 ## Update 2026-11-30
 - Checks run on 2026-11-30 with no APP_ORIGIN and no local .env (Vitest now skips .env): `npm run typecheck` ✅, `npm run lint` ✅, `npx vitest run` ✅ **482/482** (74 files). PostgreSQL in CI (`.github/workflows/ci.yml`) has not run yet.
 - Connections are mutual follows (or an active Bond). Approved followers still open a private profile, but not its connection-only fields.

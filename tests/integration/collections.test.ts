@@ -96,6 +96,9 @@ describe('Collections', () => {
 
     await owner.c.req('DELETE', `/api/v1/collections/${collection.id}/items/${pub.id}`);
     expect(bodies(await visitor.c.get(`/api/v1/collections/${collection.id}`))).toEqual([]);
+    // Renaming a public collection keeps it public.
+    await owner.c.patch(`/api/v1/collections/${collection.id}`, { name: 'Keepers, renamed' });
+    expect((await visitor.c.req('GET', `/api/v1/collections/${collection.id}`)).status).toBe(200);
     await owner.c.patch(`/api/v1/collections/${collection.id}`, { visibility: 'private' });
     expect((await visitor.c.req('GET', `/api/v1/collections/${collection.id}`)).status).toBe(404);
     await owner.c.req('DELETE', `/api/v1/collections/${collection.id}`);

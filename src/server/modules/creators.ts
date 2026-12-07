@@ -7,7 +7,7 @@ import { audit, track } from '../lib/context';
 import { requireAuth, requireCapability } from '../lib/auth';
 import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
 import { notify } from '../lib/notify';
-import { createPayment, registerPaymentHandlers } from '../lib/payments';
+import { createPayment, registerPaymentHandlers, resumeCheckout } from '../lib/payments';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { displayNames } from '../services/identity';
 import { CREATOR_CATEGORIES, CREATOR_RULES as R, OFFERING_KINDS, rupees, safeLink, tipSplit } from '../../shared/creator';
@@ -285,6 +285,8 @@ export async function creatorRoutes(app: FastifyInstance, ctx: Ctx) {
     const [o] = await db.select().from(s.creatorOfferings).where(and(eq(s.creatorOfferings.id, id), eq(s.creatorOfferings.creatorId, c.userId), eq(s.creatorOfferings.status, 'listed')));
     if (!o || !buyable(o)) throw notFound('Offering');
     if (!tipsAvailable()) throw badRequest('Unlocks can be bought once payments are switched on.');
+    const resumed = await resumeCheckout(ctx, db, a.userId, `unlock:${a.userId}:${idempotencyKey}`);
+    if (resumed) return { purchase: { id: resumed.purposeId }, checkout: resumed.checkout };
     if ((await unlockedIds(a.userId, [o.id])).size) throw conflict('You’ve already unlocked this.');
     return db.transaction(async (tx) => {
       const [p] = await tx.insert(s.creatorPurchases).values({ offeringId: o.id, creatorId: c.userId, buyerId: a.userId, amountPaise: o.pricePaise! }).returning();
@@ -314,6 +316,9 @@ export async function creatorRoutes(app: FastifyInstance, ctx: Ctx) {
     if (own) throw badRequest('You can’t tip yourself.');
     if (!c.tipsEnabled || c.status !== 'active') throw badRequest('This creator isn’t accepting tips.');
     if (!tipsAvailable()) throw badRequest('Tips open when payments are switched on.');
+    // A retry resumes its checkout; its own pending tip must not count against the daily cap.
+    const resumed = await resumeCheckout(ctx, db, a.userId, `tip:${a.userId}:${body.idempotencyKey}`);
+    if (resumed) return { tip: { id: resumed.purposeId }, checkout: resumed.checkout, split: tipSplit(resumed.checkout.amountPaise) };
     await screen([body.message]);
     const [{ today }] = await db.select({ today: sql<number>`coalesce(sum(${s.creatorTips.amountPaise}),0)::int` }).from(s.creatorTips)
       .where(and(eq(s.creatorTips.fromUserId, a.userId), inArray(s.creatorTips.status, ['pending', 'paid']), gte(s.creatorTips.createdAt, new Date(Date.now() - 864e5))));

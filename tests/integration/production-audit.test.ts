@@ -229,6 +229,24 @@ describe('posts and circles', () => {
     expect(row.status).toBe('abandoned');
   });
 
+  it('someone removed from a circle loses its games, and the game no longer waits for them', async () => {
+    const people = [await signup(t, 'Owner5', { birth: false }), await signup(t, 'Stayer5', { birth: false }), await signup(t, 'Removed5', { birth: false })];
+    const id = await circleWith(people[0], people[1], people[2]);
+    const { session } = await people[2].c.post('/api/v1/play/sessions', { gameKey: 'this_or_that', circleId: id }); // the removed member hosts
+    for (const p of people.slice(0, 2)) await p.c.post(`/api/v1/play/sessions/${session.id}/join`);
+    await people[2].c.post(`/api/v1/play/sessions/${session.id}/start`);
+    await people[0].c.post(`/api/v1/circles/${id}/members/${people[2].userId}`, { action: 'remove' });
+    expect((await people[2].c.req('GET', `/api/v1/play/sessions/${session.id}`)).status).toBe(404);
+    expect((await people[2].c.req('POST', `/api/v1/play/sessions/${session.id}/submit`, { payload: { optionId: 'a' } })).status).toBe(404);
+    const view = await people[0].c.get(`/api/v1/play/sessions/${session.id}`);
+    expect([people[0].userId, people[1].userId]).toContain(view.session.hostId); // hosting passes on
+    // The remaining two answering closes the round without the removed player.
+    const before = view.session.roundIndex;
+    for (const p of people.slice(0, 2)) await p.c.post(`/api/v1/play/sessions/${session.id}/submit`, { payload: { optionId: 'a' } });
+    const after = await people[0].c.get(`/api/v1/play/sessions/${session.id}`);
+    expect(after.session.status === 'completed' || after.session.roundIndex > before).toBe(true);
+  });
+
   it('changing an RSVP turns the reminder off and on, and a full event still accepts its own guests', async () => {
     const [host, guest] = [await signup(t, 'Host4', { birth: false }), await signup(t, 'Guest4', { birth: false })];
     const at = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
