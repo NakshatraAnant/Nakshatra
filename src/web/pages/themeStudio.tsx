@@ -3,7 +3,7 @@ import { ApiError, patch } from '../lib/api';
 import { useMe, type Me } from '../lib/session';
 import { Badge, Button, Card, PageHeader, Switch, cx } from '../components/ui/primitives';
 import { Segmented, useToast } from '../components/ui/overlays';
-import { GraphicsQualitySetting, SoundSetting } from '../components/IdentityWorld';
+import { GraphicsQualitySetting, HapticsSetting, SoundSetting } from '../components/IdentityWorld';
 import { ACCENTS, CORNERS, DEFAULT_APPEARANCE, TEXT_SIZES, normaliseAppearance, type Appearance } from '../../shared/appearance';
 import { Link } from 'react-router';
 import { StudioNav } from '../components/IdentityIntro';
@@ -65,6 +65,7 @@ export function ThemeStudioPage() {
           </section>
           <GraphicsQualitySetting />
           <SoundSetting />
+          <HapticsSetting />
           <Switch label="Reduce motion" description="Turns off 3D animation and transitions everywhere." checked={me.profile.reducedMotion} onChange={(v) => save.mutate({ reducedMotion: v })} />
           <p className="text-sm"><Link to="/?intro=1" className="text-accent hover:underline">Watch the introduction again →</Link></p>
           <Button variant="ghost" size="sm" disabled={JSON.stringify(a) === JSON.stringify(DEFAULT_APPEARANCE)} onClick={() => save.mutate({ appearance: DEFAULT_APPEARANCE })}>Reset to the default look</Button>

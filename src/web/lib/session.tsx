@@ -61,6 +61,10 @@ export function usePreferenceEffects(me: Me | null | undefined) {
 }
 
 const APPEARANCE_KEY = 'nk_appearance';
+/** True if someone has been signed in on this device (their appearance is cached only then). */
+export function signedInBeforeHere(): boolean {
+  try { return localStorage.getItem(APPEARANCE_KEY) !== null; } catch { return true; }
+}
 function cachedScheme(): string | null {
   try { return localStorage.getItem('nk_scheme'); } catch { return null; }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { get } from '../lib/api';
@@ -14,10 +14,12 @@ import { GAMES } from '../../shared/play/engine';
 import { CinematicIntro } from '../components/CinematicIntro';
 import { introSeen, shouldPlayIntro } from '../lib/intro';
 import { prefersReducedMotion, useMe } from '../lib/session';
+import { HeroEmblem } from '../components/brand/HeroEmblem';
 
 /**
- * Landing: the promise and one ember action beside the 24 archetypes drawn as a constellation, then the archetypes by
- * name, the four pillars, the games, and astrology as an optional path. All copy is live text.
+ * Landing, told in order: the mark (drawn in, then turned into 3D on capable devices) beside the promise and one ember
+ * action; the 24 archetypes as a constellation and by name; the four pillars; the games; astrology as an optional
+ * path; the rules and privacy; one last invitation. All copy is live text.
  */
 function CosmicSample() {
   const q = useQuery({ queryKey: ['discover-sample'], queryFn: () => get<{ label: string; identity: CosmicIdentity }>('discover/sample'), staleTime: Infinity });
@@ -70,10 +72,25 @@ function skyEdges(points: [number, number][]): [number, number][] {
 }
 const SKY_EDGES = skyEdges(SKY_POINTS);
 
-function ArchetypeSky() {
+/** True once the element has scrolled into view (and stays true), so an entrance plays when it can be seen. */
+function useSeen<T extends Element>(): [React.RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setSeen(true); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return [ref, seen];
+}
+
+function ArchetypeSky({ className }: { className?: string }) {
   const r = 25;
+  const [ref, seen] = useSeen<HTMLElement>();
   return (
-    <figure className="relative mx-auto w-full max-w-[620px]">
+    <figure ref={ref} className={['sky relative mx-auto w-full max-w-[620px]', className].filter(Boolean).join(' ')} data-inview={seen}>
       <svg viewBox="0 0 600 560" className="h-auto w-full" role="img" aria-label="The 24 archetypes, drawn as one constellation">
         <g stroke="var(--line-strong)" strokeWidth="1.25" fill="none">
           {SKY_EDGES.map(([a, b], i) => (
@@ -116,8 +133,13 @@ export function Landing() {
   return (
     <PublicShell>
       {intro && <CinematicIntro still={reduced} onClose={closeIntro} />}
-      <section className="grid items-center gap-10 pb-16 pt-6 md:pt-12 lg:grid-cols-[1fr_1.08fr] lg:gap-6 lg:pb-24" aria-labelledby="hero-title">
-        <div className="max-w-xl">
+      <section className="grid items-center gap-8 pb-16 pt-2 md:pt-10 lg:grid-cols-[1fr_1fr] lg:gap-6 lg:pb-24" aria-labelledby="hero-title">
+        {/* The mark comes first on a phone (a small emblem above the words) and sits beside them on a wide screen. */}
+        <figure className="-order-1 m-0 w-28 justify-self-start sm:w-32 lg:order-none lg:col-start-2 lg:row-start-1 lg:w-full lg:max-w-[520px] lg:justify-self-center">
+          <HeroEmblem className="w-full" hold={intro !== false} />
+          <figcaption className="mt-2 hidden text-center font-display text-[22px] text-fg-3 lg:block">A universe within you.</figcaption>
+        </figure>
+        <div className="max-w-xl lg:col-start-1 lg:row-start-1">
           <h1 id="hero-title" className="font-display text-[52px] leading-[0.98] tracking-[-0.025em] text-fg sm:text-[68px] lg:text-[84px]">
             Discover your kind of person.
           </h1>
@@ -130,13 +152,15 @@ export function Landing() {
           </div>
           <p className="mt-4 text-[14px] text-fg-3">No account, no birth details. Nothing is stored unless you save it.</p>
         </div>
-        <ArchetypeSky />
       </section>
 
       <section className="border-t border-line py-16 md:py-24" aria-labelledby="archetypes-title">
-        <div className="grid gap-6 md:grid-cols-[1fr_1fr] md:items-end">
-          <h2 id="archetypes-title" className="font-display text-[40px] leading-none md:text-[60px]">Every kind of person, drawn.</h2>
-          <p className="max-w-[46ch] text-[17px] leading-relaxed text-fg-2 md:justify-self-end">Twenty statements place you on five dimensions of how you think, talk and decide. The nearest of these 24 is yours, with the reasons shown.</p>
+        <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]">
+          <div className="lg:col-start-2">
+            <h2 id="archetypes-title" className="font-display text-[40px] leading-none md:text-[60px]">Every kind of person, drawn.</h2>
+            <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-fg-2">Twenty statements place you on five dimensions of how you think, talk and decide. The nearest of these 24 is yours, with the reasons shown.</p>
+          </div>
+          <ArchetypeSky className="lg:col-start-1 lg:row-start-1" />
         </div>
         <ul className="mt-12 grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="The 24 archetypes">
           {PERSONA_ARCHETYPES.map((a) => (

@@ -104,9 +104,21 @@
   --z-overlay: 50;
   --z-dialog: 60;
   --z-toast: 70;
+  /* Motion tokens, six layers (mirrored for scene code in src/web/lib/motionTokens.ts; a test keeps them equal).
+     1 micro: instant/fast · 2 component: base · 3 page: page · 4 identity: slow/reveal · 5 ambient · 6 celebrate */
+  --dur-instant: 120ms;
   --dur-fast: 140ms;
+  --dur-page: 220ms;
   --dur-base: 240ms;
   --dur-slow: 480ms;
+  --dur-celebrate: 900ms;
+  --dur-reveal: 1400ms;
+  --dur-ambient: 4800ms;
+  --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-emph: var(--ease-settle);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* The mark's ember: bright on neel, deepened on paper so it keeps contrast. */
+  --brand-ember: #f38c48;
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
   /* 3D lighting parameters shared with the scene code via getComputedStyle. */
   --light-key: #f3e4c0;
@@ -158,6 +170,7 @@
   --accent: #9a4410;
   --accent-strong: #7d360b;
   --accent-ink: #f8f9fd;
+  --brand-ember: #b95115;
   --violet: #5d4bb0;
   --celestial: #225585;
   --success: #22603f;
@@ -269,7 +282,6 @@ dialog::backdrop { background: rgb(11 13 38 / 0.72); }
  * without travelling. Everything here collapses under prefers-reduced-motion or data-motion=reduced.
  */
 :root {
-  --dur-reveal: 1400ms;
   --stagger: 45ms;
   --rise-distance: 8px;
 }
@@ -312,7 +324,7 @@ dialog::backdrop { background: rgb(11 13 38 / 0.72); }
 /* Locked earned rewards: grayscale + low opacity (component-specifications.md). */
 .locked-art { filter: grayscale(1); opacity: 0.35; }
 /* Motion tokens from motion-guidelines.md. */
-:root { --dur-instant: 120ms; --dur-reveal-seq: 1400ms; --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-emph: cubic-bezier(0.16, 1, 0.3, 1); --ease-exit: cubic-bezier(0.4, 0, 1, 1); }
+/* (The motion tokens that used to be declared here now live with the others in :root above.) */
 @keyframes art-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes art-pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
 @keyframes art-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -335,12 +347,12 @@ dialog::backdrop { background: rgb(11 13 38 / 0.72); }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes progress-fill { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduced']) .motion-page { animation: page-in 220ms var(--ease-standard) both; }
+  html:not([data-motion='reduced']) .motion-page { animation: page-in var(--dur-page) var(--ease-standard) both; }
   html:not([data-motion='reduced']) .motion-xp { animation: xp-float 1400ms var(--ease-emph) both; }
-  html:not([data-motion='reduced']) .motion-burst { animation: burst-ring 900ms var(--ease-emph) both; }
+  html:not([data-motion='reduced']) .motion-burst { animation: burst-ring var(--dur-celebrate) var(--ease-emph) both; }
   html:not([data-motion='reduced']) .motion-celebrate { animation: celebrate-in 320ms var(--ease-emph) both; }
   html:not([data-motion='reduced']) .motion-fill { transform-origin: left; animation: progress-fill 600ms var(--ease-standard) both; }
-  html:not([data-motion='reduced']) .motion-press { transition: transform 120ms var(--ease-standard); }
+  html:not([data-motion='reduced']) .motion-press { transition: transform var(--dur-instant) var(--ease-standard); }
   html:not([data-motion='reduced']) .motion-press:active { transform: scale(0.97); }
 }
 
@@ -368,12 +380,15 @@ dialog::backdrop { background: rgb(11 13 38 / 0.72); }
 }
 
 /* ---------------- Landing constellation ----------------
-   The 24 archetypes as one sky: lines draw in, then each sigil appears along them. The page's one entrance moment. */
+   The 24 archetypes as one sky: lines draw in, then each sigil appears along them. It plays when the figure scrolls
+   into view (data-inview, set by the page), so the hero's mark reveal stays the page's first moment. */
 @keyframes sky-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes sky-star { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduced']) .sky-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sky-line 900ms var(--ease-settle) both; animation-delay: calc(var(--i) * 40ms); }
-  html:not([data-motion='reduced']) .sky-star { animation: sky-star 520ms var(--ease-emph) both; animation-delay: calc(300ms + var(--i) * 45ms); }
+  html:not([data-motion='reduced']) .sky .sky-line { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  html:not([data-motion='reduced']) .sky:not([data-inview='true']) .sky-star { opacity: 0; }
+  html:not([data-motion='reduced']) .sky[data-inview='true'] .sky-line { animation: sky-line 900ms var(--ease-settle) both; animation-delay: calc(var(--i) * 40ms); }
+  html:not([data-motion='reduced']) .sky[data-inview='true'] .sky-star { animation: sky-star 520ms var(--ease-emph) both; animation-delay: calc(300ms + var(--i) * 45ms); }
 }
 .sky-star { transform-box: fill-box; transform-origin: center; }
 
@@ -402,7 +417,7 @@ dialog::backdrop { background: rgb(11 13 38 / 0.72); }
    A slow twinkle on the background stars only when motion is allowed. */
 @keyframes atmo-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.85; } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduced']) .atmo-star { animation: atmo-twinkle 4.8s ease-in-out infinite; }
+  html:not([data-motion='reduced']) .atmo-star { animation: atmo-twinkle var(--dur-ambient) ease-in-out infinite; }
 }
 
 /* ---------------- Media effects (Thought Drops) ----------------
@@ -416,4 +431,20 @@ dialog::backdrop { background: rgb(11 13 38 / 0.72); }
 /* Assessment atmosphere: the five lights ease to their new strength and place only when motion is allowed. */
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='reduced']) .atmo-glow { transition: opacity 900ms var(--ease-standard), left 900ms var(--ease-standard); }
+}
+
+/* ---------------- The mark (components/brand/BrandMark.tsx) ----------------
+   Identity reveal: the orbit draws round, the star opens, the ember lights last. Loader: an arc of the orbit
+   carries the ember round a still star. Both are still under reduced motion. */
+/* view-box puts the reference box origin at the drawing's 0,0, which is the centre of the mark. */
+.brand-mark .mark-star, .brand-mark .mark-ember, .brand-loader .loader-orbit { transform-box: view-box; transform-origin: 0 0; }
+@keyframes mark-draw { from { stroke-dashoffset: var(--mark-len); } to { stroke-dashoffset: 0; } }
+@keyframes mark-open { from { opacity: 0; transform: rotate(-45deg) scale(0.3); } to { opacity: 1; transform: none; } }
+@keyframes mark-light { 0% { opacity: 0; } 60% { opacity: 1; filter: drop-shadow(0 0 6px var(--brand-ember)); } 100% { opacity: 1; } }
+@keyframes loader-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduced']) .brand-mark[data-animate] .mark-orbit { stroke-dasharray: var(--mark-len); animation: mark-draw var(--dur-reveal) var(--ease-settle) both; }
+  html:not([data-motion='reduced']) .brand-mark[data-animate] .mark-star { animation: mark-open 700ms var(--ease-emph) 250ms both; }
+  html:not([data-motion='reduced']) .brand-mark[data-animate] .mark-ember { animation: mark-light var(--dur-celebrate) var(--ease-standard) 1100ms both; }
+  html:not([data-motion='reduced']) .brand-loader .loader-orbit { animation: loader-turn 2400ms linear infinite; }
 }

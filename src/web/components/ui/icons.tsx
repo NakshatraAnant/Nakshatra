@@ -1,3 +1,4 @@
+import { BrandMark } from '../brand/BrandMark';
 import type { SVGProps } from 'react';
 
 /** Hand-drawn 24px line icon set (1.6 stroke) used across the product. */
@@ -76,9 +77,6 @@ export function Icon({ name, size = 20, className, ...rest }: { name: IconName; 
 /** Brand mark: concentric orbits with a single star. */
 /** Brand symbol from the Ink & Ember package (public/visual/brand); decorative next to the live wordmark. */
 export function Logo({ size = 32 }: { size?: number }) {
-  // The bone mark disappears on the light scheme; the ink version is the same drawing for light backgrounds.
-  return (<>
-    <img src="/visual/brand/nakshatra-symbol.svg" width={size} height={size} alt="" aria-hidden="true" className="hidden shrink-0 dark:block" />
-    <img src="/visual/brand/nakshatra-symbol-ink.svg" width={size} height={size} alt="" aria-hidden="true" className="shrink-0 dark:hidden" />
-  </>);
+  // Drawn inline from lib/brand.ts: one element that follows the theme (kora on neel, ink on paper).
+  return <BrandMark size={size} />;
 }

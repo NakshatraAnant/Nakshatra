@@ -10,6 +10,7 @@ import type { Universe } from '../../shared/universe';
 import { REVEAL_STAGES, worldFor } from '../three/archetypeWorlds';
 import { GRAPHICS_LEVELS, getGraphicsLevel, onGraphicsChange, setGraphicsLevel, type GraphicsLevel } from '../three/quality';
 import { getSoundOn, onSoundChange, playCue, setSoundOn } from '../lib/sound';
+import { getHapticsOn, hapticsSupported, onHapticsChange, pulse, setHapticsOn } from '../lib/haptics';
 import type { IdentitySceneData } from '../three/identity';
 
 /* All three.js code is behind this import: pages only pay for it when a scene is actually shown. */
@@ -190,6 +191,16 @@ export function SoundSetting() {
   return (
     <Switch label="Interface sounds" description="Soft ticks when you react or finish something. Off by default, never music, saved on this device only." checked={on}
       onChange={(v) => { setSoundOn(v); if (v) playCue('select'); }} />
+  );
+}
+
+/** Vibration ticks for this device (Theme studio). Off by default; shown only where the browser can vibrate. */
+export function HapticsSetting() {
+  const on = useSyncExternalStore(onHapticsChange, getHapticsOn, () => false);
+  if (!hapticsSupported()) return null;
+  return (
+    <Switch label="Haptic ticks" description="A very short vibration when you react or finish something. Off by default, saved on this device only." checked={on}
+      onChange={(v) => { setHapticsOn(v); if (v) pulse('select'); }} />
   );
 }
 

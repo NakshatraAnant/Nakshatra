@@ -3,6 +3,8 @@
  * synthesised in the browser (no audio files, nothing to license or download) and played only straight after
  * something the person did — never on page load, never on a timer, never as music.
  */
+import { pulse } from './haptics';
+
 const KEY = 'nk_sound';
 const listeners = new Set<() => void>();
 
@@ -33,6 +35,8 @@ function justActed(): boolean {
 }
 
 export function playCue(cue: Cue) {
+  // Haptics are a separate, separately switched setting that follows the same moments.
+  pulse(cue);
   if (!getSoundOn() || !justActed()) return;
   try {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
