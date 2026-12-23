@@ -17,11 +17,14 @@
 - Public pages: community rules, child safety standard, account deletion
 - Hindi for every screen and for all content, as a draft
 
+- M7, M8: all seven journeys pass on an emulator; every screen photographed in both languages, both looks and large text
+- M9: store folder with real screenshots, deployment guide, tested backup and restore, manual steps, tester guide, handover
+
 ## Next
 
-- M8: the seven journeys and the screen pictures on GitHub's emulators; fix what they show
-- M7: large text, touch targets, cold start, from the emulator reports
-- M9: store folder, deployment guide with a tested backup and restore, manual steps, handover
+- The owner's steps in `MOBILE_MANUAL_STEPS.md`
+- After Firebase is set up: send one real notification to a real phone
+- Results and known limits: `MOBILE_HANDOVER.md`
 
 ## This machine
 

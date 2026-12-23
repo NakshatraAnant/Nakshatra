@@ -19,7 +19,25 @@ Android app, package `in.nakshatra.app`, on branch `feat/mobile-app`. Nothing ha
 
 | What | How | Result |
 |---|---|---|
-RESULTS
+| Seven phone journeys | Maestro on an Android 14 emulator, against a real server with PostgreSQL | All 7 pass |
+| 1. Statements, archetype, sign-up, email | same | Pass |
+| 2. Create a circle, invite, a second account joins from the link | same | Pass |
+| 3. Two accounts play a full game, one drops out and returns | same | Pass |
+| 4. A pen-name post, checked from the other account | same | Pass, no trace of the writer |
+| 5. Report, block, moderator action, appeal | same | Pass |
+| 6. A notification opens the right game, with the app closed | same; the tap was imitated, not sent by Firebase | Pass |
+| 7. Export data, delete the account | same | Pass, the account is gone |
+| Pictures of every screen | Android 16 emulator: English and Hindi, dark and light, normal and 1.5x text | No crash. Looked at on contact sheets, and problems fixed |
+| Cold start | same emulators, middle of six starts | 0.7 to 1.2 seconds, about 74 MB of memory |
+| Original server tests plus the new ones | GitHub Actions on PostgreSQL 16 | All pass |
+| Many people at once: seats, invites, moves, claims, referrals | `concurrency.test.ts` on PostgreSQL 16 | Pass |
+| Pen names in answers, staff screens, notifications, usage counts, logs, stored files | `safety`, `push`, `security-regressions` and app tests | Pass |
+| Photo storage | A real S3-compatible server in GitHub Actions | Pass, location data removed |
+| Backup and restore | Dump, restore, compare every table, start the server on the copy | Pass |
+| Web app build, typecheck, lint, secret scan | GitHub Actions | Pass |
+| App and Play bundle | GitHub Actions: API 36, 16 KB pages, permissions, secrets | Pass |
+
+Tested commit: `e5e9f5a`, [Android run](https://github.com/NakshatraAnant/Nakshatra/actions/runs/51420030806).
 
 This computer cannot run an Android emulator, so every phone test ran on GitHub's emulators (Android, fast machine).
 
@@ -41,6 +59,8 @@ This computer cannot run an Android emulator, so every phone test ran on GitHub'
 
 ## Known limits
 
+- A few short text links (Edit, Delete, Reply) are 48 dp high but only 34 to 47 dp wide.
+- At first launch the look is dark. Light and "Like my phone" are in Settings.
 - Mobile build tools carry 15 high advisories. None of that code ships in the app; reasons are in decision 23.
 - Pictures are kept in the phone's memory only, so they load again after the app is closed.
 - Games and circles refresh by asking the server every few seconds while open. Live connections were not added because nothing measured needed them.
