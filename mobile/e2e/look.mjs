@@ -23,7 +23,7 @@ await Promise.all(looks.map(async (look) => {
   const parts = [[false, OUTSIDE], [true, INSIDE]].flatMap(([inside, all]) => { const list = all.filter(([name]) => !only || new RegExp(only).test(name)); return Array.from({ length: Math.ceil(list.length / 12) }, (_, i) => [inside, list.slice(i * 12, i * 12 + 12)]); });
   for (const [inside, list] of parts) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
-    await ctx.addInitScript(([p, s]) => { if (!sessionStorage.getItem('nk.ready')) { localStorage.setItem('nk.prefs', p); if (s) sessionStorage.setItem('nk.session', s); sessionStorage.setItem('nk.ready', '1'); } }, [JSON.stringify({ language, scheme, seenOpening: true, astrology: true, ...(inside ? {} : { answers: half }) }), inside ? JSON.stringify(w.a.session) : null]);
+    await ctx.addInitScript(([p, s]) => { if (!sessionStorage.getItem('nk.ready')) { localStorage.setItem('nk.prefs', p); if (s) sessionStorage.setItem('nk.session', s); sessionStorage.setItem('nk.ready', '1'); } }, [JSON.stringify({ language, scheme, server: APP, seenOpening: true, astrology: true, ...(inside ? {} : { answers: half }) }), inside ? JSON.stringify(w.a.session) : null]);
     const page = await ctx.newPage();
     let errors = [];
     page.on('pageerror', (e) => errors.push(`crash: ${e.message.slice(0, 200)}`));

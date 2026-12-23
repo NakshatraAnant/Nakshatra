@@ -1,6 +1,6 @@
 import { TiroDevanagariHindi_400Regular, useFonts } from '@expo-google-fonts/tiro-devanagari-hindi';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
+import { Stack, router, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -40,9 +40,15 @@ function App() {
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   const path = usePathname();
   usePushTaps(state === 'in', ready && path !== '/');
+  // The empty address leads to the right first page, at launch and again whenever signing in or out empties the stack.
+  const signedIn = state === 'in';
+  useEffect(() => {
+    if (!ready || path !== '/') return undefined;
+    const next = setTimeout(() => router.replace(signedIn ? '/home' : '/start'), 0);
+    return () => clearTimeout(next);
+  }, [ready, path, signedIn]);
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }}><Loading /></View>;
   if (config && olderThan(APP_VERSION, config.app.minimumVersion)) return <UpdateNeeded id={config.app.package} />;
-  const signedIn = state === 'in';
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />

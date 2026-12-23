@@ -1,7 +1,5 @@
-import { Redirect } from 'expo-router';
-import { useSession } from '@/session';
+import { View } from 'react-native';
+import { Loading } from '@/ui/kit';
 
-export default function Index() {
-  const { state } = useSession();
-  return <Redirect href={state === 'in' ? '/home' : '/start'} />;
-}
+/** Only passed through: the root layout sends everyone on to Home, or to the front door. */
+export default function Index() { return <View style={{ flex: 1 }}><Loading /></View>; }

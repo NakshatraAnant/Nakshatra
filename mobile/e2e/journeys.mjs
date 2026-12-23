@@ -146,7 +146,7 @@ const JOURNEYS = {
     await sleep(2500); picture('7b-share-sheet');
     // With only one app able to take the file, Android skips the list and hands it over at once: then there is nothing to close.
     if (!screen().some((x) => x.id === 'delete-password')) adb('shell', 'input', 'keyevent', 'BACK');
-    await play('7c-delete', type('delete-password', PASSWORD), find('delete-sure'), find('delete-account'), tap('confirm-yes'), see('start|opening', 40000));
+    await play('7c-delete', type('delete-password', PASSWORD), find('delete-sure'), find('delete-account'), see('start', 40000));
     const again = await asha.signIn().then(() => 'signed in', (e) => e.status);
     check(again === 401, 'the deleted account can no longer sign in');
     const left = await kabir.get(`posts/${post.id}`).then((r) => JSON.stringify(r), (e) => String(e.status));
