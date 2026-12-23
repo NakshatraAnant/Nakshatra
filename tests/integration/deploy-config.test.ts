@@ -52,7 +52,7 @@ describe('row level security lock-down', () => {
 });
 
 describe('database file storage', () => {
-  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   it('persists uploads in PostgreSQL, serves only public files publicly, and enforces type and size', async () => {
     const { openDatabase } = await import('../../src/server/db/client');
     const { DatabaseStorage, IMAGE_TYPES } = await import('../../src/server/lib/storage');

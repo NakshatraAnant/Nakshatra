@@ -118,6 +118,8 @@ export async function runRetention(ctx: Ctx, now = new Date()): Promise<number> 
   n += (await ctx.db.delete(s.adDelivery).where(lt(s.adDelivery.day, DateTime.fromJSDate(now).minus({ days: 30 }).toISODate()!)).returning({ c: s.adDelivery.campaignId })).length;
   n += (await ctx.db.delete(s.adParticipation).where(lt(s.adParticipation.createdAt, new Date(now.getTime() - 90 * day))).returning({ c: s.adParticipation.campaignId })).length;
   n += (await ctx.db.delete(s.authTokens).where(lt(s.authTokens.expiresAt, new Date(now.getTime() - 7 * day))).returning({ id: s.authTokens.id })).length;
+  n += (await ctx.db.delete(s.requestKeys).where(lt(s.requestKeys.createdAt, new Date(now.getTime() - day))).returning({ k: s.requestKeys.key })).length;
+  n += (await ctx.db.delete(s.pushOutbox).where(lt(s.pushOutbox.createdAt, new Date(now.getTime() - 7 * day))).returning({ id: s.pushOutbox.id })).length;
   n += (await ctx.db.delete(s.sessions).where(or(lt(s.sessions.expiresAt, new Date(now.getTime() - 30 * day)), lt(s.sessions.revokedAt, new Date(now.getTime() - 30 * day)))).returning({ id: s.sessions.id })).length;
   return n;
 }

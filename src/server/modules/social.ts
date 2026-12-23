@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import * as s from '../db/schema';
 import type { Executor } from '../db/client';
 import type { Ctx } from '../lib/context';
 import { audit, track } from '../lib/context';
-import { QueryFlag, badRequest, conflict, forbidden, likePattern, notFound, parse } from '../lib/http';
+import { After, cut, olderThan, QueryFlag, badRequest, conflict, forbidden, likePattern, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { hmac } from '../lib/crypto';
 import { notify } from '../lib/notify';
@@ -398,7 +398,9 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/api/v1/feed', async (req) => {
     const a = requireAuth(req);
-    const q = parse(z.object({ mode: z.enum(['ranked', 'chronological', 'following']).default('ranked'), topic: z.string().optional(), kind: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20), offset: z.coerce.number().int().min(0).max(500).default(0) }), req.query);
+    const q = parse(z.object({ mode: z.enum(['ranked', 'chronological', 'following']).default('ranked'), topic: z.string().optional(), kind: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20), offset: z.coerce.number().int().min(0).max(500).default(0), asOf: z.iso.datetime().optional() }), req.query);
+    // Later pages pass back asOf, so posts written in the meantime do not push the list along and repeat rows.
+    const asOf = q.asOf ? new Date(q.asOf) : new Date();
     const since = new Date(Date.now() - 14 * 86400000);
     const following = (await ctx.db.select({ id: s.follows.followeeId }).from(s.follows).where(and(eq(s.follows.followerId, a.userId), eq(s.follows.status, 'accepted')))).map((r) => r.id);
     const groupsIn = (await ctx.db.select({ id: s.groupMembers.groupId }).from(s.groupMembers).where(and(eq(s.groupMembers.userId, a.userId), eq(s.groupMembers.status, 'active')))).map((r) => r.id);
@@ -418,7 +420,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
         groupsIn.length ? and(eq(s.posts.visibility, 'group'), inArray(s.posts.groupId, groupsIn)) : sql`false`,
       );
     const rows = await ctx.db.select().from(s.posts).where(and(
-      isNull(s.posts.deletedAt), eq(s.posts.hiddenByModeration, false), gte(s.posts.createdAt, since), ne(s.posts.kind, 'story'),
+      isNull(s.posts.deletedAt), eq(s.posts.hiddenByModeration, false), gte(s.posts.createdAt, since), q.asOf ? lte(s.posts.createdAt, asOf) : undefined, ne(s.posts.kind, 'story'),
       or(isNull(s.posts.expiresAt), gt(s.posts.expiresAt, new Date())), visibility,
       q.topic ? sql`${q.topic} = any(${s.posts.topics})` : undefined, q.kind ? eq(s.posts.kind, q.kind) : undefined,
     )).orderBy(desc(s.posts.createdAt)).limit(400);
@@ -443,7 +445,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     const pageItems = ranked.slice(q.offset, q.offset + q.limit);
     const byId = new Map(visible.map((r) => [r.id, r]));
     const posts = await hydratePosts(ctx.db, a.userId, pageItems.map((r) => byId.get(r.id)!), new Map(pageItems.map((r) => [r.id, r.reasons])));
-    return { posts, mode: q.mode, nextOffset: q.offset + q.limit < ranked.length ? q.offset + q.limit : null, rankingExplanation: 'Ranked by follows, your interests, recency, explicit engagement and your feedback. Switch to chronological any time.' };
+    return { posts, mode: q.mode, asOf: asOf.toISOString(), nextOffset: q.offset + q.limit < ranked.length ? q.offset + q.limit : null, rankingExplanation: 'Ranked by follows, your interests, recency, explicit engagement and your feedback. Switch to chronological any time.' };
   });
 
   app.get('/api/v1/stories', async (req) => {
@@ -459,10 +461,11 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get('/api/v1/users/:userId/posts', async (req) => {
     const a = requireAuth(req);
     const { userId } = parse(z.object({ userId: z.uuid() }), req.params);
-    const rows = await ctx.db.select().from(s.posts).where(and(eq(s.posts.authorId, userId), isNull(s.posts.deletedAt), ne(s.posts.kind, 'story'), userId === a.userId ? undefined : eq(s.posts.pseudonymous, false))).orderBy(desc(s.posts.createdAt)).limit(50);
+    const { limit = 50, cursor } = parse(After, req.query);
+    const { rows, nextCursor } = cut(await ctx.db.select().from(s.posts).where(and(olderThan(s.posts, s.posts.createdAt, s.posts.id, cursor), eq(s.posts.authorId, userId), isNull(s.posts.deletedAt), ne(s.posts.kind, 'story'), userId === a.userId ? undefined : eq(s.posts.pseudonymous, false))).orderBy(desc(s.posts.createdAt), desc(s.posts.id)).limit(limit + 1), limit);
     const visible = [];
     for (const r of rows) if (await canViewPost(ctx.db, a.userId, r)) visible.push(r);
-    return { posts: await hydratePosts(ctx.db, a.userId, visible) };
+    return { posts: await hydratePosts(ctx.db, a.userId, visible), nextCursor };
   });
 
   app.get('/api/v1/posts/:id', async (req) => {

@@ -1,4 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { sql, type SQL } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { z, ZodError, type ZodType } from 'zod';
 
 export class AppError extends Error {
@@ -107,6 +109,19 @@ export function page<T extends { id: string }>(rows: T[], limit: number, dateKey
   const items = hasMore ? rows.slice(0, limit) : rows;
   const last = items[items.length - 1];
   return { items, nextCursor: hasMore && last ? encodeCursor(last[dateKey] as unknown as Date, last.id) : null };
+}
+
+/**
+ * Paging through one member's list, newest first. The cursor is the id of the last row the caller has; the database
+ * compares against that row's own timestamp, so rows written in the same millisecond are neither skipped nor repeated.
+ * Use with `orderBy(desc(created), desc(id))` and one row more than the page.
+ */
+export const After = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.uuid().optional() });
+export function olderThan(table: PgTable, created: PgColumn, id: PgColumn, cursor?: string): SQL | undefined {
+  return cursor ? sql`(${created}, ${id}) < (select x.${sql.identifier(created.name)}, x.id from ${table} x where x.id = ${cursor})` : undefined;
+}
+export function cut<T extends { id: string }>(rows: T[], limit: number): { rows: T[]; nextCursor: string | null } {
+  return rows.length > limit ? { rows: rows.slice(0, limit), nextCursor: rows[limit - 1].id } : { rows, nextCursor: null };
 }
 
 export type Req = FastifyRequest;

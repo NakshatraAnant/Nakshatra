@@ -5,7 +5,7 @@ import * as s from '../db/schema';
 import type { Executor } from '../db/client';
 import type { Ctx } from '../lib/context';
 import { track } from '../lib/context';
-import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
+import { After, cut, olderThan, badRequest, conflict, forbidden, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { notify } from '../lib/notify';
 import { awardXp, evaluateAchievements } from '../lib/rewards';
@@ -178,19 +178,23 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/api/v1/play/sessions', async (req) => {
     const a = requireAuth(req);
-    const { circleId } = parse(z.object({ circleId: z.uuid().optional() }), req.query);
+    const { circleId, limit = 30, cursor } = parse(After.extend({ circleId: z.uuid().optional() }), req.query);
+    const older = olderThan(s.gameSessions, s.gameSessions.createdAt, s.gameSessions.id, cursor);
     let rows: SessionRow[];
     if (circleId) {
       if (!(await circleMembership(ctx.db, circleId, a.userId))) throw notFound('Circle');
-      rows = await ctx.db.select().from(s.gameSessions).where(eq(s.gameSessions.circleId, circleId)).orderBy(desc(s.gameSessions.createdAt)).limit(30);
+      rows = await ctx.db.select().from(s.gameSessions).where(and(eq(s.gameSessions.circleId, circleId), older)).orderBy(desc(s.gameSessions.createdAt), desc(s.gameSessions.id)).limit(limit + 1);
     } else {
-      rows = (await ctx.db.select({ g: s.gameSessions }).from(s.gameParticipants).innerJoin(s.gameSessions, eq(s.gameSessions.id, s.gameParticipants.sessionId)).where(eq(s.gameParticipants.userId, a.userId)).orderBy(desc(s.gameSessions.createdAt)).limit(30)).map((r) => r.g);
+      rows = (await ctx.db.select({ g: s.gameSessions }).from(s.gameParticipants).innerJoin(s.gameSessions, eq(s.gameSessions.id, s.gameParticipants.sessionId)).where(and(eq(s.gameParticipants.userId, a.userId), older)).orderBy(desc(s.gameSessions.createdAt), desc(s.gameSessions.id)).limit(limit + 1)).map((r) => r.g);
     }
+    const page = cut(rows, limit);
+    rows = page.rows;
     const ids = rows.map((r) => r.id);
     const counts = ids.length ? await ctx.db.select({ id: s.gameParticipants.sessionId, n: sql<number>`count(*)::int` }).from(s.gameParticipants).where(and(inArray(s.gameParticipants.sessionId, ids), isNull(s.gameParticipants.leftAt))).groupBy(s.gameParticipants.sessionId) : [];
     const mine = ids.length ? await ctx.db.select({ id: s.gameParticipants.sessionId }).from(s.gameParticipants).where(and(inArray(s.gameParticipants.sessionId, ids), eq(s.gameParticipants.userId, a.userId))) : [];
     const circles = await ctx.db.select({ id: s.groups.id, name: s.groups.name }).from(s.groups).where(inArray(s.groups.id, [...new Set(rows.map((r) => r.circleId).filter((x): x is string => Boolean(x)))].concat(['00000000-0000-0000-0000-000000000000'])));
     return {
+      nextCursor: page.nextCursor,
       sessions: rows.map((r) => ({
         id: r.id, gameKey: r.gameKey, name: GAME_BY_KEY[r.gameKey]?.name, status: r.status, circleId: r.circleId, circleName: circles.find((c) => c.id === r.circleId)?.name ?? null,
         players: counts.find((c) => c.id === r.id)?.n ?? 0, joined: mine.some((m) => m.id === r.id), round: r.roundIndex + 1, rounds: ((r.state as Partial<SessionState>).rounds ?? []).length, createdAt: r.createdAt, isHost: r.hostId === a.userId,

@@ -7,7 +7,7 @@ import type { Ctx } from '../lib/context';
 import { track } from '../lib/context';
 import { requireAuth } from '../lib/auth';
 import { decryptField, encryptField } from '../lib/crypto';
-import { badRequest, conflict, notFound, parse } from '../lib/http';
+import { cut, badRequest, conflict, notFound, parse } from '../lib/http';
 import { userTz } from '../services/progression';
 import { JOURNAL_RULES as R, PROMPT_BY_KEY, promptForDate, topMood, type DaySummary } from '../../shared/journal';
 
@@ -20,14 +20,17 @@ export async function journalRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/api/v1/journal', async (req) => {
     const a = requireAuth(req);
-    const q = parse(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }), req.query);
+    const q = parse(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional(), cursor: z.uuid().optional() }), req.query);
     const tz = await userTz(db, a.userId);
     const today = DateTime.now().setZone(tz).toISODate()!;
     const where = q.month
       ? and(eq(s.journalEntries.userId, a.userId), gte(s.journalEntries.localDate, `${q.month}-01`), lte(s.journalEntries.localDate, DateTime.fromISO(`${q.month}-01`).endOf('month').toISODate()!))
-      : eq(s.journalEntries.userId, a.userId);
-    const rows = await db.select().from(s.journalEntries).where(where).orderBy(desc(s.journalEntries.localDate), desc(s.journalEntries.createdAt)).limit(q.month ? 400 : 30);
-    return { today, prompt: promptForDate(today), entries: rows.map(view), privacy: 'Only you can read your journal. It’s encrypted when stored and never used for your feed, matches, ads or anything else.' };
+      : and(eq(s.journalEntries.userId, a.userId), q.cursor
+        ? sql`(${s.journalEntries.localDate}, ${s.journalEntries.createdAt}, ${s.journalEntries.id}) < (select x.local_date, x.created_at, x.id from journal_entries x where x.id = ${q.cursor} and x.user_id = ${a.userId})`
+        : undefined);
+    const limit = q.month ? 400 : 30;
+    const { rows, nextCursor } = cut(await db.select().from(s.journalEntries).where(where).orderBy(desc(s.journalEntries.localDate), desc(s.journalEntries.createdAt), desc(s.journalEntries.id)).limit(limit + 1), limit);
+    return { today, prompt: promptForDate(today), entries: rows.map(view), nextCursor, privacy: 'Only you can read your journal. It’s encrypted when stored and never used for your feed, matches, ads or anything else.' };
   });
 
   app.post('/api/v1/journal', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req, reply) => {

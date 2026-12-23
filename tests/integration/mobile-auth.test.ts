@@ -227,6 +227,37 @@ describe('mobile configuration and changes', () => {
     expect(await outsider.c.get(`/api/v1/changes?since=${cursor}`)).toMatchObject({ circles: [], games: [] });
   });
 
+  it('pages through a list without missing or repeating rows that share a timestamp', async () => {
+    const m = await signup(t, 'Pager', { birth: false });
+    const same = new Date();
+    const rows = await t.ctx.db.insert(s.notifications).values(Array.from({ length: 7 }, (_, i) => ({ userId: m.userId, category: 'system', title: `n${i}`, createdAt: same }))).returning({ id: s.notifications.id });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: { notifications: { id: string }[]; nextCursor: string | null } = await m.c.get(`/api/v1/notifications?limit=3${cursor ? `&cursor=${cursor}` : ''}`);
+      seen.push(...page.notifications.map((n) => n.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(rows.every((r) => seen.includes(r.id))).toBe(true);
+    // Someone else's row as a cursor only ever pages through your own list.
+    const other = await signup(t, 'Other pager', { birth: false });
+    const peek = await other.c.get(`/api/v1/notifications?cursor=${rows[0].id}`);
+    expect(peek.notifications.every((n: { userId: string }) => n.userId === other.userId)).toBe(true);
+    for (const path of ['play/sessions', 'journal', `users/${m.userId}/posts`]) expect(await m.c.get(`/api/v1/${path}?cursor=${rows[0].id}`)).toMatchObject({ nextCursor: null });
+  });
+
+  it('keeps the feed still while someone scrolls', async () => {
+    const m = await signup(t, 'Scroller', { birth: false });
+    const post = (n: number) => m.c.post('/api/v1/posts', { kind: 'thought', body: `scroll ${n}`, visibility: 'followers' });
+    for (let i = 0; i < 4; i++) await post(i);
+    const first = await m.c.get('/api/v1/feed?mode=chronological&limit=2');
+    await post(99);
+    const second = await m.c.get(`/api/v1/feed?mode=chronological&limit=2&offset=2&asOf=${encodeURIComponent(first.asOf)}`);
+    const ids = [...first.posts, ...second.posts].map((p: { id: string }) => p.id);
+    expect(new Set(ids).size).toBe(4);
+  });
+
   it('invite codes: readable, any case or spacing, stored only as a hash, and never written to the logs', async () => {
     const { logUrl } = await import('../../src/server/app');
     const [a, b] = [await signup(t, 'Code A', { birth: false }), await signup(t, 'Code B', { birth: false })];

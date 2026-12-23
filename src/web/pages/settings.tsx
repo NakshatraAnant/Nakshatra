@@ -192,7 +192,7 @@ function SecuritySettings() {
   const me = useMe().data?.user;
   const qc = useQueryClient();
   const toast = useToast();
-  const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => get<{ sessions: { id: string; createdAt: string; lastSeenAt: string; userAgent: string | null; current: boolean }[] }>('auth/sessions') });
+  const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => get<{ sessions: { id: string; createdAt: string; lastSeenAt: string; userAgent: string | null; client: string; deviceName: string | null; current: boolean }[] }>('auth/sessions') });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [mfa, setMfa] = useState<{ secret: string; qrDataUrl: string } | null>(null);
   const [code, setCode] = useState('');
@@ -203,6 +203,7 @@ function SecuritySettings() {
   const remaining = useQuery({ queryKey: ['mfa-recovery'], queryFn: () => get<{ remaining: number }>('auth/mfa/recovery-codes'), enabled: !!me?.mfaEnabled });
   const change = useMutation({ mutationFn: () => post('auth/change-password', pw), onSuccess: () => { setPw({ currentPassword: '', newPassword: '' }); toast('Password changed. Other sessions were signed out.', 'success'); qc.invalidateQueries({ queryKey: ['sessions'] }); }, onError: (e) => toast(e instanceof ApiError ? e.message : 'Failed', 'error') });
   const revoke = useMutation({ mutationFn: (id: string) => del(`auth/sessions/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }) });
+  const revokeOthers = useMutation({ mutationFn: () => post<{ ended: number }>('auth/logout-all', { keepCurrent: true }), onSuccess: (r) => { toast(r.ended ? 'Signed out on your other devices' : 'No other device was signed in', 'success'); qc.invalidateQueries({ queryKey: ['sessions'] }); }, onError: (e) => toast(e instanceof Error ? e.message : 'Could not sign out the other devices', 'error') });
   const setup = useMutation({ mutationFn: () => post<{ secret: string; qrDataUrl: string }>('auth/mfa/setup'), onSuccess: setMfa });
   const enable = useMutation({ mutationFn: () => post<{ recoveryCodes: string[] }>('auth/mfa/enable', { code }), onSuccess: (r) => { setMfa(null); setCode(''); setCodes(r.recoveryCodes); qc.invalidateQueries({ queryKey: ['mfa-recovery'] }); qc.invalidateQueries({ queryKey: ['me'] }); toast('Two-step verification is on', 'success'); }, onError: (e) => toast((e as Error).message, 'error') });
   const disable = useMutation({ mutationFn: () => post('auth/mfa/disable', { password: disablePw, code: disableCode }), onSuccess: () => { setDisablePw(''); setDisableCode(''); qc.invalidateQueries({ queryKey: ['me'] }); qc.invalidateQueries({ queryKey: ['sessions'] }); toast('Two-step verification turned off', 'success'); }, onError: (e) => toast((e as Error).message, 'error') });
@@ -254,7 +255,8 @@ function SecuritySettings() {
       </div>
       <Card>
         <h2 className="font-display text-2xl">Active sessions</h2>
-        <QueryState q={sessions}>{(d) => <ul className="mt-3 space-y-3">{d.sessions.map((s) => <li key={s.id} className="flex items-start justify-between gap-3 text-sm"><div><p className="text-fg">{s.userAgent?.slice(0, 60) ?? 'Unknown device'} {s.current && <Badge tone="accent">This device</Badge>}</p><p className="text-xs text-fg-3">Signed in {relative(s.createdAt)} · last active {relative(s.lastSeenAt)}</p></div>{!s.current && <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>Sign out</Button>}</li>)}</ul>}</QueryState>
+        <QueryState q={sessions}>{(d) => <ul className="mt-3 space-y-3">{d.sessions.map((s) => <li key={s.id} className="flex items-start justify-between gap-3 text-sm"><div><p className="text-fg">{s.client === 'app' ? `Nakshatra app${s.deviceName ? ` on ${s.deviceName}` : ''}` : s.userAgent?.slice(0, 60) ?? 'Unknown device'} {s.current && <Badge tone="accent">This device</Badge>}</p><p className="text-xs text-fg-3">Signed in {relative(s.createdAt)} · last active {relative(s.lastSeenAt)}</p></div>{!s.current && <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>Sign out</Button>}</li>)}</ul>}</QueryState>
+        {(sessions.data?.sessions.length ?? 0) > 1 && <Button size="sm" variant="secondary" className="mt-4" loading={revokeOthers.isPending} onClick={() => revokeOthers.mutate()}>Sign out everywhere else</Button>}
       </Card>
     </div>
   );

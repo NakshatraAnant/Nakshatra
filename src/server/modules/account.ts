@@ -4,7 +4,7 @@ import { z } from 'zod';
 import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
 import { audit, track } from '../lib/context';
-import { QueryFlag, badRequest, likePattern, notFound, parse, unauthorized } from '../lib/http';
+import { After, cut, olderThan, QueryFlag, badRequest, likePattern, notFound, parse, unauthorized } from '../lib/http';
 import { requireAuth, SESSION_COOKIE } from '../lib/auth';
 import { decryptField, sha256, verifyPassword } from '../lib/crypto';
 import { NOTIFICATION_CATEGORIES } from '../lib/notify';
@@ -28,10 +28,11 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
   /* ---------- Notifications ---------- */
   app.get('/api/v1/notifications', async (req) => {
     const a = requireAuth(req);
-    const { unread } = parse(z.object({ unread: QueryFlag.optional() }), req.query);
-    const rows = await ctx.db.select().from(s.notifications).where(and(eq(s.notifications.userId, a.userId), unread ? isNull(s.notifications.readAt) : undefined)).orderBy(desc(s.notifications.createdAt)).limit(100);
+    const { unread, limit = 100, cursor } = parse(After.extend({ unread: QueryFlag.optional() }), req.query);
+    const rows = await ctx.db.select().from(s.notifications).where(and(eq(s.notifications.userId, a.userId), unread ? isNull(s.notifications.readAt) : undefined, olderThan(s.notifications, s.notifications.createdAt, s.notifications.id, cursor))).orderBy(desc(s.notifications.createdAt), desc(s.notifications.id)).limit(limit + 1);
+    const page = cut(rows, limit);
     const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.notifications).where(and(eq(s.notifications.userId, a.userId), isNull(s.notifications.readAt)));
-    return { notifications: rows, unreadCount: n };
+    return { notifications: page.rows, unreadCount: n, nextCursor: page.nextCursor };
   });
 
   app.post('/api/v1/notifications/read', async (req) => {
@@ -149,6 +150,7 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
       tipsSent: await ctx.db.select({ amountPaise: s.creatorTips.amountPaise, message: s.creatorTips.message, status: s.creatorTips.status, createdAt: s.creatorTips.createdAt }).from(s.creatorTips).where(eq(s.creatorTips.fromUserId, uid)),
       creatorEarnings: await ctx.db.select().from(s.creatorLedger).where(eq(s.creatorLedger.creatorId, uid)),
       closeFriends: await ctx.db.select({ friendId: s.closeFriends.friendId, addedAt: s.closeFriends.createdAt }).from(s.closeFriends).where(eq(s.closeFriends.ownerId, uid)),
+      phonesWithNotifications: await ctx.db.select({ platform: s.pushDevices.platform, registeredAt: s.pushDevices.createdAt, lastSeenAt: s.pushDevices.lastSeenAt }).from(s.pushDevices).where(eq(s.pushDevices.userId, uid)),
       savedPosts: await ctx.db.select().from(s.savedPosts).where(eq(s.savedPosts.userId, uid)),
       collections: await ctx.db.select().from(s.postCollections).where(eq(s.postCollections.ownerId, uid)),
       collectionItems: await ctx.db.select({ collectionId: s.collectionItems.collectionId, postId: s.collectionItems.postId, note: s.collectionItems.note }).from(s.collectionItems).innerJoin(s.postCollections, eq(s.postCollections.id, s.collectionItems.collectionId)).where(eq(s.postCollections.ownerId, uid)),
@@ -331,6 +333,9 @@ export async function deleteAccount(ctx: Ctx, userId: string, reason: string | n
     await tx.delete(s.groupMembers).where(and(eq(s.groupMembers.userId, userId), sql`${s.groupMembers.role} <> 'owner'`));
     await tx.update(s.groups).set({ archivedAt: new Date() }).where(and(eq(s.groups.ownerId, userId), eq(s.groups.kind, 'circle'), isNull(s.groups.archivedAt)));
     await tx.delete(s.notifications).where(eq(s.notifications.userId, userId));
+    await tx.delete(s.pushOutbox).where(eq(s.pushOutbox.userId, userId));
+    await tx.delete(s.pushDevices).where(eq(s.pushDevices.userId, userId));
+    await tx.delete(s.requestKeys).where(eq(s.requestKeys.userId, userId));
     await tx.delete(s.sessions).where(eq(s.sessions.userId, userId));
     await tx.delete(s.authTokens).where(eq(s.authTokens.userId, userId));
     // Copies of personal data: past exports, old profile values, stored mail, staff roles, private lists.
