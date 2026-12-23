@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { awardXp } from '../lib/rewards';
 import { displayNames } from '../services/identity';
+import { blockedIds } from '../services/safety';
 import { circleMembership, checkCircleActivation } from '../services/circles';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { evaluateReferral } from '../services/referrals';
@@ -58,6 +59,7 @@ export async function ritualRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     const circles = await ctx.db.select({ id: s.groups.id, name: s.groups.name, theme: s.groups.theme }).from(s.groupMembers).innerJoin(s.groups, eq(s.groups.id, s.groupMembers.groupId))
       .where(and(eq(s.groupMembers.userId, a.userId), eq(s.groupMembers.status, 'active'), eq(s.groups.kind, 'circle'), isNull(s.groups.archivedAt)));
+    const blocked = await blockedIds(ctx.db, a.userId);
     const def = RITUAL_BY_KEY.circle_question;
     const period = periodFor(def, now, CIRCLE_TIMEZONE);
     const circle = [];
@@ -69,8 +71,8 @@ export async function ritualRoutes(app: FastifyInstance, ctx: Ctx) {
       circle.push({
         ...def, circle: c, period, prompt: promptView(prompt), answeredCount: answers.length,
         myResponse: answers.find((x) => x.userId === a.userId)?.payload ?? null,
-        // Answers unlock only after you have answered yourself.
-        answers: answered ? answers.map((x) => ({ name: names.get(x.userId)?.displayName ?? 'Member', text: String((x.payload as { text?: string }).text ?? ''), mine: x.userId === a.userId })) : null,
+        // Answers unlock only after you have answered yourself. Removed answers and people you blocked are left out.
+        answers: answered ? answers.filter((x) => !blocked.has(x.userId) && !(x.payload as { removed?: boolean }).removed).map((x) => ({ id: x.id, userId: x.userId, name: names.get(x.userId)?.displayName ?? 'Member', text: String((x.payload as { text?: string }).text ?? ''), mine: x.userId === a.userId })) : null,
       });
     }
     return { timezone: tz, personal, circle, note: 'Rituals never expire your progress. Skip any day you like.' };

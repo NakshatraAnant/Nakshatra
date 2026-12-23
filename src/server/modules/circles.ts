@@ -19,6 +19,7 @@ import { hydratePosts, muteFilters } from './social';
 import { flagEnabled, requireFeature } from '../services/settings';
 import { hiddenChannels, activeTier } from '../services/circleSpaces';
 import { enabledModules } from '../services/modules';
+import { blockedIds, newAccountLimit } from '../services/safety';
 import { PERSONA_BY_KEY, type Vector } from '../../shared/personality';
 import { commonGround, type SharedView } from '../../shared/commonGround';
 
@@ -57,6 +58,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     const body = parse(z.object({ name: z.string().trim().min(2).max(40), description: z.string().trim().max(200).default(''), theme: z.enum(CIRCLE_THEMES).default('dusk') }), req.body);
     const screened = screenText(`${body.name} ${body.description}`, await blockedPhrases(ctx.db));
     if (!screened.ok) throw badRequest(screened.reason!);
+    await newAccountLimit(ctx.db, a.userId, 'circles');
     const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.groups).where(and(eq(s.groups.ownerId, a.userId), eq(s.groups.kind, 'circle'), isNull(s.groups.archivedAt)));
     if (n >= MAX_OWNED_CIRCLES) throw badRequest(`You can run up to ${MAX_OWNED_CIRCLES} circles.`);
     const slug = `c-${randomToken(9).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
@@ -73,7 +75,9 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
     const { circle, member } = await requireCircle(ctx.db, id, a.userId);
-    const members = await ctx.db.select().from(s.groupMembers).where(and(eq(s.groupMembers.groupId, id), eq(s.groupMembers.status, 'active'))).orderBy(s.groupMembers.createdAt);
+    // Someone you blocked is not listed. Circle admins still see them, marked, because they manage the members.
+    const blocked = await blockedIds(ctx.db, a.userId);
+    const members = (await ctx.db.select().from(s.groupMembers).where(and(eq(s.groupMembers.groupId, id), eq(s.groupMembers.status, 'active'))).orderBy(s.groupMembers.createdAt)).filter((m) => isAdmin(member) || !blocked.has(m.userId));
     const names = await displayNames(ctx.db, members.map((m) => m.userId));
     const profiles = await ctx.db.select({ u: s.profiles.userId, fv: s.profiles.fieldVisibility }).from(s.profiles).where(inArray(s.profiles.userId, members.map((m) => m.userId)));
     const latest = await ctx.db.execute(sql`select distinct on (user_id) user_id, archetype_key from assessment_results where user_id in (${sql.join(members.map((m) => sql`${m.userId}`), sql`, `)}) order by user_id, created_at desc`) as unknown as { rows: { user_id: string; archetype_key: string }[] };
@@ -86,7 +90,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
         // Circle members see an archetype only when its owner made it public (persona visibility).
         const vis = ((profiles.find((p) => p.u === m.userId)?.fv ?? {}) as Record<string, string>).persona ?? 'public';
         const key = latest.rows.find((r) => r.user_id === m.userId)?.archetype_key;
-        return { userId: m.userId, role: m.role, joinedAt: m.createdAt, ...names.get(m.userId), archetype: key && (vis === 'public' || m.userId === a.userId) ? PERSONA_BY_KEY[key]?.name ?? null : null, contributed: contributors.has(m.userId), tier: tiers.find((t) => t.u === m.userId) ?? null };
+        return { userId: m.userId, blocked: blocked.has(m.userId), role: m.role, joinedAt: m.createdAt, ...names.get(m.userId), archetype: key && (vis === 'public' || m.userId === a.userId) ? PERSONA_BY_KEY[key]?.name ?? null : null, contributed: contributors.has(m.userId), tier: tiers.find((t) => t.u === m.userId) ?? null };
       }),
       level: circleLevel(await circlePoints(ctx.db, id)),
       activation: { contributors: contributors.size, needed: ACTIVATION_MEMBERS },
@@ -125,6 +129,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
     const { member, circle } = await requireCircle(ctx.db, id, a.userId);
     if (!isAdmin(member) && circle.invitePolicy !== 'members') throw forbidden('Only circle admins can invite in this circle.');
+    await newAccountLimit(ctx.db, a.userId, 'invites');
     const token = randomToken(24);
     // The same invite as something a friend can type, for when they install the app after opening the link.
     const code = newInviteCode();
@@ -201,7 +206,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     });
     if (!joined) return { circleId: circle.id, joined };
     const me = (await displayNames(ctx.db, [a.userId])).get(a.userId);
-    if (inv.createdBy !== a.userId) await notify(ctx, ctx.db, { userId: inv.createdBy, category: 'circles', title: `${me?.displayName ?? 'Someone'} joined ${circle.name}`, link: `/circles/${circle.id}`, dedupeKey: `circle-join:${circle.id}:${a.userId}` });
+    if (inv.createdBy !== a.userId) await notify(ctx, ctx.db, { userId: inv.createdBy, category: 'circles', actorId: a.userId, push: 'circle', title: `${me?.displayName ?? 'Someone'} joined ${circle.name}`, link: `/circles/${circle.id}`, dedupeKey: `circle-join:${circle.id}:${a.userId}` });
     await evaluateReferral(ctx, ctx.db, a.userId);
     return { circleId: circle.id, joined };
   });
@@ -289,7 +294,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     const rows = await ctx.db.select().from(s.posts).where(and(eq(s.posts.groupId, id), isNull(s.posts.deletedAt), eq(s.posts.hiddenByModeration, false), channel === 'general' ? isNull(s.posts.channelId) : channel ? eq(s.posts.channelId, channel) : undefined, before ? lt(s.posts.createdAt, new Date(before)) : undefined)).orderBy(desc(s.posts.createdAt)).limit(21);
     const blocks = await ctx.db.select({ a: s.blocks.blockerId, b: s.blocks.blockedId }).from(s.blocks).where(or(eq(s.blocks.blockerId, a.userId), eq(s.blocks.blockedId, a.userId)));
     const excluded = new Set(blocks.map((b) => (b.a === a.userId ? b.b : b.a)));
-    const page = rows.slice(0, 20).filter((r) => !excluded.has(r.authorId) && !isMuted(r) && !(r.expiresAt && r.expiresAt < new Date()) && !(r.channelId && locked.has(r.channelId)));
+    const page = rows.slice(0, 20).filter((r) => (r.pseudonymous || !excluded.has(r.authorId)) && !isMuted(r) && !(r.expiresAt && r.expiresAt < new Date()) && !(r.channelId && locked.has(r.channelId)));
     return { posts: await hydratePosts(ctx.db, a.userId, page), nextBefore: rows.length > 20 ? rows[19].createdAt.toISOString() : null };
   });
 

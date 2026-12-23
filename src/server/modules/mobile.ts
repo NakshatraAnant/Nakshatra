@@ -1,10 +1,13 @@
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { IANAZone } from 'luxon';
 import { z } from 'zod';
 import * as s from '../db/schema';
 import type { Ctx } from '../lib/context';
 import { requireAuth } from '../lib/auth';
-import { notFound, parse } from '../lib/http';
+import { badRequest, notFound, parse } from '../lib/http';
+import { helplines } from '../config';
+import { PUSH_CATEGORIES } from '../services/push';
 import { enabledModules } from '../services/modules';
 import { POLICY_VERSION } from './auth';
 
@@ -28,12 +31,37 @@ export async function mobileRoutes(app: FastifyInstance, ctx: Ctx) {
     return {
       app: { minimumVersion: c.APP_MIN_VERSION, latestVersion: c.APP_LATEST_VERSION, package: ANDROID_PACKAGE },
       modules: Object.fromEntries(APP_MODULES.map((k) => [k, modules[k] ?? false])),
-      support: { email: c.SUPPORT_EMAIL ?? null, safetyEmail: c.SAFETY_EMAIL ?? c.SUPPORT_EMAIL ?? null, grievanceOfficer: c.GRIEVANCE_OFFICER ?? null },
+      support: { email: c.SUPPORT_EMAIL ?? null, safetyEmail: c.SAFETY_EMAIL ?? c.SUPPORT_EMAIL ?? null, grievanceOfficer: c.GRIEVANCE_OFFICER ?? null, helplines: helplines(c.SUPPORT_HELPLINES) ?? [] },
       links: Object.fromEntries((['terms', 'privacy', 'guidelines', 'child-safety', 'delete-account'] as const).map((p) => [p, `${c.APP_ORIGIN}/${p}`])),
       policyVersion: POLICY_VERSION,
       push: { available: c.PUSH_PROVIDER !== 'none' },
       emailVerification: true,
     };
+  });
+
+  /** Registers this phone for push messages. The member has just agreed to Android's own permission question. */
+  app.post('/api/v1/push/devices', { config: { rateLimit: { max: 30, timeWindow: '1 hour' } } }, async (req) => {
+    const a = requireAuth(req);
+    const body = parse(z.object({ token: z.string().min(20).max(4096), platform: z.enum(['android', 'ios']), locale: z.enum(['en', 'hi']).default('en'), timezone: z.string().max(60).refine((v) => IANAZone.isValidZone(v), 'Unknown time zone').optional() }), req.body);
+    if (a.client !== 'app') throw badRequest('Only the app can register a phone.');
+    if (c.PUSH_PROVIDER === 'none') return { registered: false };
+    await ctx.db.transaction(async (tx) => {
+      // One row per session, and a phone that changes hands moves to the member who is signed in on it now.
+      await tx.delete(s.pushDevices).where(and(eq(s.pushDevices.sessionId, a.sessionId), ne(s.pushDevices.token, body.token)));
+      const row = { userId: a.userId, sessionId: a.sessionId, token: body.token, platform: body.platform, locale: body.locale, lastSeenAt: new Date() };
+      await tx.insert(s.pushDevices).values(row).onConflictDoUpdate({ target: s.pushDevices.token, set: row });
+      const [settings] = await tx.insert(s.notificationSettings).values({ userId: a.userId, pushConfiguredAt: new Date(), ...(body.timezone ? { timezone: body.timezone } : {}) })
+        .onConflictDoUpdate({ target: s.notificationSettings.userId, set: { pushConfiguredAt: new Date(), ...(body.timezone ? { timezone: body.timezone } : {}) }, setWhere: isNull(s.notificationSettings.pushConfiguredAt) }).returning();
+      // First phone only: saying yes turns the kinds on; later choices are never overwritten.
+      if (settings) for (const category of PUSH_CATEGORIES) await tx.insert(s.notificationPreferences).values({ userId: a.userId, category, push: true }).onConflictDoUpdate({ target: [s.notificationPreferences.userId, s.notificationPreferences.category], set: { push: true } });
+    });
+    return { registered: true };
+  });
+
+  app.delete('/api/v1/push/devices', async (req) => {
+    const a = requireAuth(req);
+    await ctx.db.delete(s.pushDevices).where(eq(s.pushDevices.sessionId, a.sessionId));
+    return { ok: true };
   });
 
   /** Lets Android open Nakshatra links in the app without asking. Exists only once the signing certificate is known. */

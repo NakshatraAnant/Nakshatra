@@ -389,7 +389,7 @@ export async function circleSpaceRoutes(app: FastifyInstance, ctx: Ctx) {
       await materialiseSeries(db, sr);
     }
     const members = (await db.select({ u: s.groupMembers.userId }).from(s.groupMembers).where(and(eq(s.groupMembers.groupId, id), eq(s.groupMembers.status, 'active'))).limit(200)).map((r) => r.u).filter((u) => u !== a.userId);
-    for (const u of members) await notify(ctx, db, { userId: u, category: 'circles', title: `New event in ${circle.name}`, body: `${body.title}${body.repeat !== 'none' ? ' (repeats)' : ''}`, link: `/circles/${id}?tab=events`, dedupeKey: `circle-event:${eventId ?? seriesId}` });
+    for (const u of members) await notify(ctx, db, { userId: u, category: 'circles', actorId: a.userId, push: 'event', title: `New event in ${circle.name}`, body: `${body.title}${body.repeat !== 'none' ? ' (repeats)' : ''}`, link: `/circles/${id}?tab=events`, dedupeKey: `circle-event:${eventId ?? seriesId}` });
     await track(db, a.userId, 'circle_event_created', { repeat: body.repeat, mode: body.mode });
     return reply.code(201).send({ eventId, seriesId });
   });
@@ -403,7 +403,7 @@ export async function circleSpaceRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!e) throw notFound('Event');
     const going = await db.select({ u: s.eventRsvps.userId }).from(s.eventRsvps).where(and(eq(s.eventRsvps.eventId, eventId), eq(s.eventRsvps.status, 'going')));
     const refunding = e.pricePaise > 0 ? await db.update(s.eventTickets).set({ status: 'refund_due' }).where(and(eq(s.eventTickets.eventId, eventId), eq(s.eventTickets.status, 'paid'))).returning({ id: s.eventTickets.id }) : [];
-    for (const { u } of going) await notify(ctx, db, { userId: u, category: 'circles', title: `Cancelled: ${e.title}`, body: `${e.startsAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}${e.pricePaise > 0 ? ' — your ticket is being refunded automatically.' : ''}`, link: `/circles/${id}?tab=events`, dedupeKey: `event-cancel:${eventId}` });
+    for (const { u } of going) await notify(ctx, db, { userId: u, category: 'circles', push: 'event', title: `Cancelled: ${e.title}`, body: `${e.startsAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}${e.pricePaise > 0 ? ' — your ticket is being refunded automatically.' : ''}`, link: `/circles/${id}?tab=events`, dedupeKey: `event-cancel:${eventId}` });
     await db.update(s.scheduledReminders).set({ cancelledAt: new Date() }).where(and(eq(s.scheduledReminders.sourceKey, `event:${eventId}`), isNull(s.scheduledReminders.sentAt)));
     await audit(db, { actorId: a.userId, action: 'circle.event_cancelled', targetType: 'group', targetId: id, meta: { title: e.title, ticketsRefunded: refunding.length } });
     if (refunding.length) await refundDueTickets(ctx);

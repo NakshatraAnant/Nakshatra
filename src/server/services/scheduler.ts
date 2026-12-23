@@ -9,6 +9,7 @@ import { expireGifts } from './gifts';
 import { materialiseAllSeries } from './circleSpaces';
 import { refundDueTickets } from './eventTickets';
 import { releaseHeldReferrals } from './referrals';
+import { cleanPushDevices, deliverPush, queueRitualReminders } from './push';
 
 /**
  * In-process scheduler for time-based state transitions. Each job is idempotent,
@@ -28,11 +29,15 @@ export async function runScheduledJobs(ctx: Ctx, now = new Date()) {
   await job('reminders', async () => {
   const due = await ctx.db.select().from(s.scheduledReminders).where(and(lte(s.scheduledReminders.dueAt, now), isNull(s.scheduledReminders.sentAt), isNull(s.scheduledReminders.cancelledAt))).limit(200);
   for (const r of due) {
-    await notify(ctx, ctx.db, { userId: r.userId, category: r.category as NotificationCategory, title: r.title, body: r.body, link: r.link ?? undefined, dedupeKey: `reminder:${r.id}` });
+    await notify(ctx, ctx.db, { userId: r.userId, category: r.category as NotificationCategory, title: r.title, body: r.body, link: r.link ?? undefined, push: r.category === 'social' ? 'event' : undefined, dedupeKey: `reminder:${r.id}` });
     await ctx.db.update(s.scheduledReminders).set({ sentAt: now }).where(eq(s.scheduledReminders.id, r.id));
   }
   return due.length;
   });
+
+  // 1b. Phones: the daily reminder members asked for, then whatever is waiting to be sent.
+  await job('ritualReminders', () => queueRitualReminders(ctx, now));
+  await job('pushSent', () => deliverPush(ctx, now));
 
   // 2. Expire unpaid booking holds after 15 minutes.
   await job('expiredBookings', async () => {
@@ -119,6 +124,7 @@ export async function runRetention(ctx: Ctx, now = new Date()): Promise<number> 
   n += (await ctx.db.delete(s.adParticipation).where(lt(s.adParticipation.createdAt, new Date(now.getTime() - 90 * day))).returning({ c: s.adParticipation.campaignId })).length;
   n += (await ctx.db.delete(s.authTokens).where(lt(s.authTokens.expiresAt, new Date(now.getTime() - 7 * day))).returning({ id: s.authTokens.id })).length;
   n += (await ctx.db.delete(s.requestKeys).where(lt(s.requestKeys.createdAt, new Date(now.getTime() - day))).returning({ k: s.requestKeys.key })).length;
+  n += await cleanPushDevices(ctx, now);
   n += (await ctx.db.delete(s.pushOutbox).where(lt(s.pushOutbox.createdAt, new Date(now.getTime() - 7 * day))).returning({ id: s.pushOutbox.id })).length;
   n += (await ctx.db.delete(s.sessions).where(or(lt(s.sessions.expiresAt, new Date(now.getTime() - 30 * day)), lt(s.sessions.revokedAt, new Date(now.getTime() - 30 * day)))).returning({ id: s.sessions.id })).length;
   return n;

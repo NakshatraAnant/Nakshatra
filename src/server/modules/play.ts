@@ -107,7 +107,7 @@ async function closeRound(ctx: Ctx, tx: Executor, sessionId: string): Promise<Se
   if (next < state.rounds.length) {
     const [row] = await tx.update(s.gameSessions).set({ roundIndex: next, state, updatedAt: new Date() }).where(eq(s.gameSessions.id, sessionId)).returning();
     const nr = state.rounds[next];
-    if (nr.actorId) await notify(ctx, tx, { userId: nr.actorId, category: 'games', title: `Your turn in ${def.name}`, link: `/play/${sessionId}`, dedupeKey: `turn:${sessionId}:${next}` });
+    if (nr.actorId) await notify(ctx, tx, { userId: nr.actorId, category: 'games', push: 'game_turn', title: `Your turn in ${def.name}`, link: `/play/${sessionId}`, dedupeKey: `turn:${sessionId}:${next}` });
     return row;
   }
   // Completed: build the summary from every round, then award participation points fairly.
@@ -221,7 +221,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     if (body.circleId) {
       const members = await ctx.db.select({ u: s.groupMembers.userId }).from(s.groupMembers).where(and(eq(s.groupMembers.groupId, body.circleId), eq(s.groupMembers.status, 'active')));
       const host = (await displayNames(ctx.db, [a.userId])).get(a.userId);
-      for (const m of members) if (m.u !== a.userId) await notify(ctx, ctx.db, { userId: m.u, category: 'games', title: `${host?.displayName ?? 'Someone'} opened ${def.name}`, body: 'Join the lobby to play.', link: `/play/${sess.id}`, dedupeKey: `game-open:${sess.id}` });
+      for (const m of members) if (m.u !== a.userId) await notify(ctx, ctx.db, { userId: m.u, category: 'games', actorId: a.userId, push: 'game_open', title: `${host?.displayName ?? 'Someone'} opened ${def.name}`, body: 'Join the lobby to play.', link: `/play/${sess.id}`, dedupeKey: `game-open:${sess.id}` });
     }
     return { session: { id: sess.id } };
   });
@@ -307,7 +307,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     return players;
     });
     await track(ctx.db, a.userId, 'game_started', { game: sess.gameKey, players: players.length });
-    for (const p of players) if (p.userId !== a.userId) await notify(ctx, ctx.db, { userId: p.userId, category: 'games', title: `${def.name} has started`, link: `/play/${id}`, dedupeKey: `game-start:${id}` });
+    for (const p of players) if (p.userId !== a.userId) await notify(ctx, ctx.db, { userId: p.userId, category: 'games', push: 'game_start', title: `${def.name} has started`, link: `/play/${id}`, dedupeKey: `game-start:${id}` });
     return { ok: true };
   });
 
@@ -384,7 +384,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const others = (await ctx.db.select({ u: s.gameParticipants.userId }).from(s.gameParticipants).where(eq(s.gameParticipants.sessionId, sess.id))).map((r) => r.u).filter((u) => u !== a.userId);
     for (const u of others) {
       if (sess.circleId && !(await circleMembership(ctx.db, sess.circleId, u))) continue;
-      await notify(ctx, ctx.db, { userId: u, category: 'games', title: `${host?.displayName ?? 'Someone'} wants a rematch of ${def.name}`, body: 'Join the lobby if you’re up for it.', link: `/play/${next.id}`, dedupeKey: `rematch:${next.id}` });
+      await notify(ctx, ctx.db, { userId: u, category: 'games', actorId: a.userId, push: 'game_open', title: `${host?.displayName ?? 'Someone'} wants a rematch of ${def.name}`, body: 'Join the lobby if you’re up for it.', link: `/play/${next.id}`, dedupeKey: `rematch:${next.id}` });
     }
     await track(ctx.db, a.userId, 'game_rematch', { game: def.key });
     return { session: { id: next.id }, invited: others.length };

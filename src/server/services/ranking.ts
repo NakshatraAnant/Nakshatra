@@ -88,9 +88,11 @@ export function rankFeed(cands: FeedCandidate[], v: FeedViewer, now: Date, mode:
   const head: RankedItem[] = [];
   const tail: RankedItem[] = [];
   for (const { c, r } of scored) {
-    const n = perAuthor.get(c.authorId) ?? 0;
+    // Counted apart, so the order never hints that a named author and a pen name are one person.
+    const key = `${c.authorId}${c.pseudonymous ? ':pen' : ''}`;
+    const n = perAuthor.get(key) ?? 0;
     (n < FEED_WEIGHTS.perAuthorCap ? head : tail).push(r);
-    perAuthor.set(c.authorId, n + 1);
+    perAuthor.set(key, n + 1);
   }
   return [...head, ...tail];
 }

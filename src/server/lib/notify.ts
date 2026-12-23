@@ -3,6 +3,8 @@ import { DateTime } from 'luxon';
 import type { Executor } from '../db/client';
 import { emailOutbox, notificationPreferences, notificationSettings, notifications, users } from '../db/schema';
 import type { Ctx } from './context';
+import { isBlockedEitherWay } from '../services/identity';
+import { queuePush, type PushKind } from '../services/push';
 
 export const NOTIFICATION_CATEGORIES = [
   'bonds', 'social', 'messages', 'bookings', 'orders', 'learning', 'weddings', 'security', 'daily', 'matchmaking', 'dating', 'system', 'circles', 'games',
@@ -18,6 +20,10 @@ export interface NotifyInput {
   title: string;
   body?: string;
   link?: string;
+  /** Whose action caused this. Nothing is sent when either person has blocked the other. */
+  actorId?: string;
+  /** Also tell the member's phone, in fixed words that reveal nothing (services/push.ts). */
+  push?: PushKind;
   /** Prevents duplicate notifications for the same trigger. */
   dedupeKey?: string;
 }
@@ -38,6 +44,7 @@ function inQuietHours(now: DateTime, start: string | null, end: string | null): 
  * is outside quiet hours and has not unsubscribed. Returns whether it was delivered in-app.
  */
 export async function notify(ctx: Ctx, db: Executor, n: NotifyInput): Promise<boolean> {
+  if (n.actorId && n.actorId !== n.userId && (await isBlockedEitherWay(db, n.actorId, n.userId))) return false;
   const [pref] = await db.select().from(notificationPreferences)
     .where(and(eq(notificationPreferences.userId, n.userId), eq(notificationPreferences.category, n.category)));
   const essential = ESSENTIAL.includes(n.category);
@@ -64,6 +71,9 @@ export async function notify(ctx: Ctx, db: Executor, n: NotifyInput): Promise<bo
       if (u) await sendEmail(ctx, db, u.email, n.title, `${n.body ?? ''}\n\n${n.link ? ctx.config.APP_ORIGIN + n.link : ''}\n\nManage notifications: ${ctx.config.APP_ORIGIN}/settings/notifications`);
     }
   }
+  // Security news reaches the phone without each caller having to ask for it.
+  const push = n.push ?? (n.category === 'security' ? 'security' : undefined);
+  if (delivered && push) await queuePush(ctx, db, { userId: n.userId, category: n.category, kind: push, link: n.link });
   return delivered;
 }
 

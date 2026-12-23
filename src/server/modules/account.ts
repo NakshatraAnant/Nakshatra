@@ -11,6 +11,8 @@ import { NOTIFICATION_CATEGORIES } from '../lib/notify';
 import { S3Storage, s3OptionsOf } from '../lib/storage';
 import { textRelevance } from '../services/ranking';
 import { eventVisibleSql } from '../services/events';
+import { PUSH_CATEGORIES, QUIET_END, QUIET_START } from '../services/push';
+import { IANAZone } from 'luxon';
 import { enabledModules } from '../services/modules';
 import { IDENTITY_OFFER_SLUGS } from '../../shared/modules';
 import { POLICY_VERSION } from './auth';
@@ -49,20 +51,21 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
     const [settings] = await ctx.db.select().from(s.notificationSettings).where(eq(s.notificationSettings.userId, a.userId));
     return {
       preferences: NOTIFICATION_CATEGORIES.map((c) => prefs.find((p) => p.category === c) ?? { category: c, inApp: true, email: false, push: false }),
-      settings: { quietStart: settings?.quietStart ?? null, quietEnd: settings?.quietEnd ?? null, dailyCap: settings?.dailyCap ?? 10, timezone: settings?.timezone ?? 'Asia/Kolkata', unsubscribedAllEmail: Boolean(settings?.unsubscribedAllEmailAt) },
+      settings: { pushQuiet: settings?.pushQuiet ?? true, ritualReminderAt: settings?.ritualReminderAt ?? null, quietStart: settings?.quietStart ?? null, quietEnd: settings?.quietEnd ?? null, dailyCap: settings?.dailyCap ?? 10, timezone: settings?.timezone ?? 'Asia/Kolkata', unsubscribedAllEmail: Boolean(settings?.unsubscribedAllEmailAt) },
       essential: ['security', 'orders', 'bookings'],
-      pushAvailable: false, pushNote: 'Push notifications are unavailable: no push provider is configured.',
+      pushAvailable: ctx.config.PUSH_PROVIDER !== 'none', pushCategories: PUSH_CATEGORIES, defaultQuiet: { start: QUIET_START, end: QUIET_END },
+      pushNote: ctx.config.PUSH_PROVIDER === 'none' ? 'Push notifications are unavailable: no push provider is configured.' : 'Push notifications go to phones where you allowed them in the Nakshatra app.',
     };
   });
 
   app.put('/api/v1/notification-preferences', async (req) => {
     const a = requireAuth(req);
     const body = parse(z.object({
-      preferences: z.array(z.object({ category: z.enum(NOTIFICATION_CATEGORIES), inApp: z.boolean(), email: z.boolean() })).optional(),
-      settings: z.object({ quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), dailyCap: z.number().int().min(1).max(50), unsubscribedAllEmail: z.boolean() }).partial().optional(),
+      preferences: z.array(z.object({ category: z.enum(NOTIFICATION_CATEGORIES), inApp: z.boolean(), email: z.boolean(), push: z.boolean().optional() })).optional(),
+      settings: z.object({ quietStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), quietEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), pushQuiet: z.boolean(), ritualReminderAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), timezone: z.string().max(60).refine((v) => IANAZone.isValidZone(v), 'Unknown time zone'), dailyCap: z.number().int().min(1).max(50), unsubscribedAllEmail: z.boolean() }).partial().optional(),
     }), req.body);
     for (const p of body.preferences ?? []) {
-      await ctx.db.insert(s.notificationPreferences).values({ userId: a.userId, category: p.category, inApp: p.inApp, email: p.email }).onConflictDoUpdate({ target: [s.notificationPreferences.userId, s.notificationPreferences.category], set: { inApp: p.inApp, email: p.email } });
+      await ctx.db.insert(s.notificationPreferences).values({ userId: a.userId, category: p.category, inApp: p.inApp, email: p.email, push: p.push ?? false }).onConflictDoUpdate({ target: [s.notificationPreferences.userId, s.notificationPreferences.category], set: { inApp: p.inApp, email: p.email, ...(p.push === undefined ? {} : { push: p.push }) } });
     }
     if (body.settings) {
       const { unsubscribedAllEmail, ...rest } = body.settings;
@@ -205,7 +208,7 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
       const rows = await ctx.db.select({ id: s.posts.id, kind: s.posts.kind, body: s.posts.body, pseudonymous: s.posts.pseudonymous, penName: s.posts.penName, authorId: s.posts.authorId, displayName: s.profiles.displayName, handle: s.profiles.handle, pseudonym: s.profiles.pseudonym, createdAt: s.posts.createdAt })
         .from(s.posts).innerJoin(s.profiles, eq(s.profiles.userId, s.posts.authorId))
         .where(and(isNull(s.posts.deletedAt), eq(s.posts.hiddenByModeration, false), eq(s.posts.visibility, 'public'), or(isNull(s.posts.expiresAt), sql`${s.posts.expiresAt} > now()`), sql`${s.posts.body} ilike ${like}`,
-          sql`not exists (select 1 from blocks b where (b.blocker_id = ${a.userId} and b.blocked_id = ${s.posts.authorId}) or (b.blocker_id = ${s.posts.authorId} and b.blocked_id = ${a.userId}))`)).orderBy(sql`${s.posts.createdAt} desc`).limit(20);
+          sql`(${s.posts.pseudonymous} or not exists (select 1 from blocks b where (b.blocker_id = ${a.userId} and b.blocked_id = ${s.posts.authorId}) or (b.blocker_id = ${s.posts.authorId} and b.blocked_id = ${a.userId})))`)).orderBy(sql`${s.posts.createdAt} desc`).limit(20);
       results.thoughts = rows.map((r) => ({ id: r.id, kind: r.kind, body: r.body.slice(0, 200), createdAt: r.createdAt, author: r.pseudonymous && r.authorId !== a.userId ? { pseudonym: r.penName ?? r.pseudonym ?? 'Anonymous member' } : { handle: r.handle, displayName: r.displayName } }));
     }
     const [prefsRow] = await ctx.db.select({ p: s.profiles.fieldVisibility }).from(s.profiles).where(eq(s.profiles.userId, a.userId));
@@ -281,7 +284,9 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/api/v1/appeals', async (req) => {
     const a = requireAuth(req, { allowSuspended: true });
-    const actions = await ctx.db.select().from(s.moderationActions).where(and(eq(s.moderationActions.targetId, a.userId))).orderBy(desc(s.moderationActions.createdAt));
+    // Actions on the member, and on things they made (those are recorded against the content).
+    const actions = (await ctx.db.select({ m: s.moderationActions }).from(s.moderationActions).leftJoin(s.reports, eq(s.reports.id, s.moderationActions.reportId))
+      .where(and(or(eq(s.moderationActions.targetId, a.userId), eq(s.reports.targetUserId, a.userId)), sql`${s.moderationActions.action} <> 'dismiss'`)).orderBy(desc(s.moderationActions.createdAt))).map((r) => r.m);
     const appeals = await ctx.db.select().from(s.appeals).where(eq(s.appeals.userId, a.userId)).orderBy(desc(s.appeals.createdAt));
     return { actions: actions.map((x) => ({ id: x.id, action: x.action, reason: x.reason, createdAt: x.createdAt })), appeals };
   });
@@ -289,6 +294,13 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/api/v1/appeals', { config: { rateLimit: { max: 5, timeWindow: '1 day' } } }, async (req) => {
     const a = requireAuth(req, { allowSuspended: true });
     const { moderationActionId, body } = parse(z.object({ moderationActionId: z.uuid().optional(), body: z.string().trim().min(20).max(3000) }), req.body);
+    if (moderationActionId) {
+      const [mine] = await ctx.db.select({ id: s.moderationActions.id }).from(s.moderationActions).leftJoin(s.reports, eq(s.reports.id, s.moderationActions.reportId))
+        .where(and(eq(s.moderationActions.id, moderationActionId), or(eq(s.moderationActions.targetId, a.userId), eq(s.reports.targetUserId, a.userId))));
+      if (!mine) throw notFound('Decision');
+      const [open] = await ctx.db.select({ id: s.appeals.id }).from(s.appeals).where(and(eq(s.appeals.moderationActionId, moderationActionId), eq(s.appeals.userId, a.userId)));
+      if (open) throw badRequest('You have already appealed this decision.');
+    }
     const [r] = await ctx.db.insert(s.appeals).values({ userId: a.userId, moderationActionId, body }).returning();
     return { appeal: r };
   });

@@ -77,7 +77,12 @@ const schema = z.object({
   MAIL_FROM: z.string().default('Nakshatra <no-reply@nakshatra.local>'),
   /** Video consultation provider; unset = video unavailable (shown as such in UI). */
   VIDEO_PROVIDER: z.enum(['none']).default('none'),
-  PUSH_PROVIDER: z.enum(['none']).default('none'),
+  /** Push messages for the Android app: none, or fcm (Firebase Cloud Messaging; needs FCM_SERVICE_ACCOUNT). */
+  PUSH_PROVIDER: z.enum(['none', 'fcm']).default('none'),
+  /** The Firebase service-account key file, as one line of JSON. A secret: set it only in the host's settings. */
+  FCM_SERVICE_ACCOUNT: z.string().optional(),
+  /** Helplines shown beside the calm support note, as JSON [{"name","phone","hours"}]. A person must verify them first. */
+  SUPPORT_HELPLINES: z.string().optional(),
   /** Mobile app: versions below the minimum are asked to update before they can continue. */
   APP_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
   APP_LATEST_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
@@ -94,6 +99,12 @@ const schema = z.object({
 });
 
 export type AppConfig = Omit<z.infer<typeof schema>, 'MODULE_SCOPE'> & { MODULE_SCOPE: 'launch' | 'all'; appSecret: string; sessionSecret: string; fieldKeys: FieldKeyring; isProd: boolean };
+
+const Helplines = z.array(z.object({ name: z.string().min(2).max(80), phone: z.string().regex(/^[+\d][\d -]{1,20}$/), hours: z.string().max(60).default('') })).max(6);
+/** The verified helplines, or null when none are set or the value is malformed. */
+export function helplines(raw?: string): z.infer<typeof Helplines> | null {
+  try { return raw ? Helplines.parse(JSON.parse(raw)) : null; } catch { return null; }
+}
 
 export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof schema>, string>> = {}): AppConfig {
   // Blank values (e.g. `APP_SECRET=` copied from .env.example) mean "not set", not "set to an empty string".
@@ -119,6 +130,12 @@ export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof schema
   if (c.PAYMENT_PROVIDER === 'razorpay' && !(c.RAZORPAY_KEY_ID && c.RAZORPAY_KEY_SECRET && c.RAZORPAY_WEBHOOK_SECRET)) {
     throw new Error('PAYMENT_PROVIDER=razorpay requires RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET');
   }
+  if (c.PUSH_PROVIDER === 'fcm') {
+    let account: Record<string, unknown> = {};
+    try { account = JSON.parse(c.FCM_SERVICE_ACCOUNT ?? '') as Record<string, unknown>; } catch { /* reported below without echoing the value */ }
+    if (![account.project_id, account.client_email, account.private_key].every((v) => typeof v === 'string' && v)) throw new Error('PUSH_PROVIDER=fcm requires FCM_SERVICE_ACCOUNT: the Firebase service-account key file as JSON');
+  }
+  if (c.SUPPORT_HELPLINES && !helplines(c.SUPPORT_HELPLINES)) throw new Error('SUPPORT_HELPLINES must be JSON like [{"name":"…","phone":"…","hours":"…"}]');
   if (c.MAIL_TRANSPORT === 'smtp' && !c.SMTP_URL) throw new Error('MAIL_TRANSPORT=smtp requires SMTP_URL');
   if (c.STORAGE_DRIVER === 's3' && !(c.S3_ENDPOINT && c.S3_BUCKET && c.S3_ACCESS_KEY_ID && c.S3_SECRET_ACCESS_KEY)) {
     throw new Error('STORAGE_DRIVER=s3 requires S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY');

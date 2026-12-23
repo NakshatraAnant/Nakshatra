@@ -12,6 +12,8 @@ export const pushDevices = pgTable('push_devices', {
   /** Provider token; a delivery address, never logged or returned by any API. */
   token: text('token').notNull(),
   platform: text('platform').notNull(),
+  /** Language of the app on this phone: en | hi */
+  locale: text('locale').notNull().default('en'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('push_devices_token_uq').on(t.token), index('push_devices_user_idx').on(t.userId), index('push_devices_session_idx').on(t.sessionId)]);

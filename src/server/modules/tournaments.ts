@@ -101,7 +101,7 @@ export async function tournamentRoutes(app: FastifyInstance, ctx: Ctx) {
     const recipients = body.access === 'circle'
       ? (await db.select({ u: s.groupMembers.userId }).from(s.groupMembers).where(and(eq(s.groupMembers.groupId, body.circleId!), eq(s.groupMembers.status, 'active'))).limit(200)).map((r) => r.u).filter((u) => u !== a.userId)
       : invitees;
-    for (const userId of recipients) await notify(ctx, db, { userId, category: 'games', title: `${host} started a tournament`, body: `“${def.title}” — ${def.questions.length} questions, play any time before it closes.`, link: `/play/tournaments/${t.id}`, dedupeKey: `tournament:${t.id}` });
+    for (const userId of recipients) await notify(ctx, db, { userId, category: 'games', actorId: a.userId, push: 'game_open', title: `${host} started a tournament`, body: `“${def.title}” — ${def.questions.length} questions, play any time before it closes.`, link: `/play/tournaments/${t.id}`, dedupeKey: `tournament:${t.id}` });
     await track(db, a.userId, 'tournament_created', { access: body.access, questions: def.questions.length });
     return reply.code(201).send({ tournament: { id: t.id } });
   });

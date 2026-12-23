@@ -8,7 +8,7 @@ import { audit, track } from '../lib/context';
 import { After, cut, olderThan, QueryFlag, badRequest, conflict, forbidden, likePattern, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { hmac } from '../lib/crypto';
-import { notify } from '../lib/notify';
+import { notify, sendEmail } from '../lib/notify';
 import { awardXp, evaluateAchievements } from '../lib/rewards';
 import { AUDIO_TYPES, createStorage, IMAGE_TYPES, VOICE_MAX_BYTES } from '../lib/storage';
 import { rankFeed, type FeedCandidate } from '../services/ranking';
@@ -19,6 +19,7 @@ import { assertNotTimedOut, hiddenChannels } from '../services/circleSpaces';
 import { evaluateReferral } from '../services/referrals';
 import { recordFirstAction } from '../services/activation';
 import { checkCircleActivation } from '../services/circles';
+import { contentOwner, newAccountLimit, reportDueAt, URGENT_REASONS } from '../services/safety';
 import { eventVisibleSql } from '../services/events';
 
 export const TOPICS = ['vedic', 'western', 'tarot', 'numerology', 'panchang', 'festivals', 'rituals', 'relationships', 'learning', 'meditation', 'mythology', 'nakshatras', 'transits', 'wellbeing',
@@ -62,7 +63,8 @@ async function blockedSet(db: Executor, userId: string): Promise<Set<string>> {
  *  - public: every signed-in member (profile privacy controls the profile page, not explicitly public posts);
  *  - followers: accepted followers only (never allowed for pen-name posts);
  *  - group: active members of that circle/group, or anyone for a public community group.
- * Blocks in either direction always hide a post. Mutes are a feed preference, applied by callers.
+ * Blocks in either direction hide a post, except pen-name posts: if those vanished too, blocking someone would show
+ * which pen name is theirs. A pen name is blocked from one of its own posts instead (mute-author). Mutes are a feed preference, applied by callers.
  */
 /** Authors whose close-friends list includes this viewer. */
 export async function closeFriendAuthors(db: Executor, viewerId: string): Promise<string[]> {
@@ -73,7 +75,7 @@ export async function canViewPost(db: Executor, viewerId: string, post: typeof s
   if (post.deletedAt || (post.hiddenByModeration && post.authorId !== viewerId)) return false;
   if (post.expiresAt && post.expiresAt < new Date() && post.authorId !== viewerId) return false;
   if (post.authorId === viewerId) return true;
-  if (await isBlockedEitherWay(db, viewerId, post.authorId)) return false;
+  if (!post.pseudonymous && (await isBlockedEitherWay(db, viewerId, post.authorId))) return false;
   if (post.visibility === 'public') return true;
   if (post.visibility === 'close_friends') {
     const [cf] = await db.select().from(s.closeFriends).where(and(eq(s.closeFriends.ownerId, post.authorId), eq(s.closeFriends.friendId, viewerId)));
@@ -148,6 +150,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     if (await isBlockedEitherWay(ctx.db, a.userId, userId)) throw notFound('User');
     const [target] = await ctx.db.select().from(s.profiles).innerJoin(s.users, eq(s.users.id, s.profiles.userId)).where(and(eq(s.profiles.userId, userId), eq(s.users.status, 'active')));
     if (!target) throw notFound('User');
+    await newAccountLimit(ctx.db, a.userId, 'follows');
     const status = target.profiles.visibility === 'public' ? 'accepted' : 'pending';
     const added = await ctx.db.insert(s.follows).values({ followerId: a.userId, followeeId: userId, status }).onConflictDoNothing().returning({ f: s.follows.followerId });
     if (added.length) await track(ctx.db, a.userId, 'connection_made', { kind: status === 'pending' ? 'follow_request' : 'follow' });
@@ -331,6 +334,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
         if ((await hiddenChannels(ctx.db, a.userId, [body.groupId])).has(ch.id)) throw notFound('Channel');
       }
     } else if (body.channelId) throw badRequest('Channels are only for circle posts.');
+    await newAccountLimit(ctx.db, a.userId, 'posts');
     const recent = await ctx.db.select({ body: s.posts.body }).from(s.posts).where(and(eq(s.posts.authorId, a.userId), gt(s.posts.createdAt, new Date(Date.now() - 86400000))));
     const spam = spamCheck(body.body, recent.map((r) => r.body));
     if (spam) throw badRequest(spam);
@@ -425,13 +429,15 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
       q.topic ? sql`${q.topic} = any(${s.posts.topics})` : undefined, q.kind ? eq(s.posts.kind, q.kind) : undefined,
     )).orderBy(desc(s.posts.createdAt)).limit(400);
     const lockedChannels = await hiddenChannels(ctx.db, a.userId, groupsIn);
-    const visible = rows.filter((r) => !excluded.has(r.authorId) && !isMuted(r) && !(r.channelId && lockedChannels.has(r.channelId)));
+    const visible = rows.filter((r) => (r.pseudonymous || !excluded.has(r.authorId)) && !isMuted(r) && !(r.channelId && lockedChannels.has(r.channelId)));
     const ids = visible.map((r) => r.id);
     const rc = ids.length ? await ctx.db.select({ postId: s.reactions.postId, n: sql<number>`count(*)::int` }).from(s.reactions).where(inArray(s.reactions.postId, ids)).groupBy(s.reactions.postId) : [];
     const cc = ids.length ? await ctx.db.select({ postId: s.comments.postId, n: sql<number>`count(*)::int` }).from(s.comments).where(and(inArray(s.comments.postId, ids), isNull(s.comments.deletedAt), eq(s.comments.hiddenByModeration, false))).groupBy(s.comments.postId) : [];
     const reportsOpen = ids.length ? await ctx.db.select({ id: s.reports.targetId, n: sql<number>`count(*)::int` }).from(s.reports).where(and(eq(s.reports.targetType, 'post'), eq(s.reports.status, 'open'), inArray(s.reports.targetId, ids))).groupBy(s.reports.targetId) : [];
     const [me] = await ctx.db.select().from(s.profiles).where(eq(s.profiles.userId, a.userId));
-    const feedback = await ctx.db.select({ signal: s.feedFeedback.signal, authorId: s.posts.authorId }).from(s.feedFeedback).innerJoin(s.posts, eq(s.posts.id, s.feedFeedback.postId)).where(eq(s.feedFeedback.userId, a.userId));
+    const feedback = await ctx.db.select({ signal: s.feedFeedback.signal, authorId: s.posts.authorId }).from(s.feedFeedback).innerJoin(s.posts, eq(s.posts.id, s.feedFeedback.postId))
+      // Never learned from pen-name posts: it would lift the same person's named posts and give them away.
+      .where(and(eq(s.feedFeedback.userId, a.userId), or(eq(s.posts.pseudonymous, false), eq(s.posts.authorId, a.userId))));
     const cands: FeedCandidate[] = visible.map((r) => ({
       id: r.id, authorId: r.authorId, kind: r.kind, topics: r.topics, createdAt: r.createdAt, groupId: r.groupId, pseudonymous: r.pseudonymous,
       reactionCount: rc.find((x) => x.postId === r.id)?.n ?? 0, commentCount: cc.find((x) => x.postId === r.id)?.n ?? 0,
@@ -475,7 +481,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!p || !(await canViewPost(ctx.db, a.userId, p))) throw notFound('Post');
     const excluded = await blockedSet(ctx.db, a.userId);
     const cs = await ctx.db.select().from(s.comments).where(and(eq(s.comments.postId, id), isNull(s.comments.deletedAt), eq(s.comments.hiddenByModeration, false))).orderBy(s.comments.createdAt);
-    const visibleComments = cs.filter((c) => !excluded.has(c.authorId));
+    const visibleComments = cs.filter((c) => c.asPseudonym || !excluded.has(c.authorId));
     const post = (await hydratePosts(ctx.db, a.userId, [p]))[0];
     return { post, comments: await serializeComments(ctx.db, a.userId, p, visibleComments) };
   });
@@ -499,7 +505,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
       await ctx.db.insert(s.reactions).values({ postId: id, userId: a.userId, kind });
       if (p.authorId !== a.userId) {
         const names = await displayNames(ctx.db, [a.userId]);
-        await notify(ctx, ctx.db, { userId: p.authorId, category: 'social', title: `${names.get(a.userId)?.displayName} reacted to your post`, link: `/social/post/${id}`, dedupeKey: `react:${id}:${a.userId}` });
+        await notify(ctx, ctx.db, { userId: p.authorId, category: 'social', actorId: a.userId, title: `${names.get(a.userId)?.displayName} reacted to your post`, link: `/social/post/${id}`, dedupeKey: `react:${id}:${a.userId}` });
       }
     }
     return { ok: true };
@@ -525,6 +531,7 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     const [p] = await ctx.db.select().from(s.posts).where(eq(s.posts.id, id));
     if (!p || !(await canViewPost(ctx.db, a.userId, p))) throw notFound('Post');
     if (p.groupId) await assertNotTimedOut(ctx.db, p.groupId, a.userId);
+    await newAccountLimit(ctx.db, a.userId, 'comments');
     const spam = spamCheck(body.body, []);
     if (spam) throw badRequest(spam);
     const screened = screenText(body.body, await blockedPhrases(ctx.db));
@@ -550,7 +557,17 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     });
     if (p.authorId !== a.userId) {
       const names = await displayNames(ctx.db, [a.userId]);
-      await notify(ctx, ctx.db, { userId: p.authorId, category: 'social', title: `${names.get(a.userId)?.displayName} commented on your post`, body: body.body.slice(0, 80), link: `/social/post/${id}` });
+      await notify(ctx, ctx.db, { userId: p.authorId, category: 'social', actorId: a.userId, push: 'reply', title: `${names.get(a.userId)?.displayName} commented on your post`, body: body.body.slice(0, 80), link: `/social/post/${id}` });
+    }
+    // The person being answered. Someone writing under the post's pen name is announced by that pen name only, and
+    // blocks are left out of it, because silence would tell the reader who the pen name is.
+    if (body.parentId) {
+      const [parent] = await ctx.db.select({ authorId: s.comments.authorId }).from(s.comments).where(eq(s.comments.id, body.parentId));
+      if (parent && parent.authorId !== a.userId && parent.authorId !== p.authorId) {
+        const [shown] = await serializeComments(ctx.db, parent.authorId, p, [c]);
+        const who = 'pseudonym' in shown.author && shown.author.pseudonym ? shown.author.pseudonym : (await displayNames(ctx.db, [a.userId])).get(a.userId)?.displayName ?? 'Someone';
+        await notify(ctx, ctx.db, { userId: parent.authorId, category: 'social', actorId: c.asPseudonym ? undefined : a.userId, push: 'reply', title: `${who} replied to you`, body: body.body.slice(0, 80), link: `/social/post/${id}` });
+      }
     }
     return { comment: (await serializeComments(ctx.db, a.userId, p, [c]))[0] };
   });
@@ -771,18 +788,28 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/api/v1/reports', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => {
     const a = requireAuth(req, { allowSuspended: false });
     const body = parse(z.object({
-      targetType: z.enum(['user', 'post', 'comment', 'message', 'dating_profile', 'expert', 'review', 'product', 'vendor', 'group', 'matchmaking_profile', 'game_submission', 'quiz', 'tournament', 'creator', 'listing']),
-      targetId: z.uuid(), reason: z.enum(['spam', 'harassment', 'scam', 'impersonation', 'underage', 'inappropriate', 'hate', 'self_harm', 'other']),
+      targetType: z.enum(['user', 'post', 'comment', 'message', 'dating_profile', 'expert', 'review', 'product', 'vendor', 'group', 'matchmaking_profile', 'game_submission', 'quiz', 'tournament', 'creator', 'listing', 'event', 'ritual_answer']),
+      targetId: z.uuid(), reason: z.enum(['spam', 'harassment', 'scam', 'impersonation', 'underage', 'inappropriate', 'hate', 'self_harm', 'child_safety', 'other']),
       details: z.string().max(2000).default(''),
     }), req.body);
     let targetUserId: string | null = null;
-    if (body.targetType === 'user' || body.targetType === 'dating_profile' || body.targetType === 'expert' || body.targetType === 'matchmaking_profile') targetUserId = body.targetId;
-    if (body.targetType === 'post') targetUserId = (await ctx.db.select({ u: s.posts.authorId }).from(s.posts).where(eq(s.posts.id, body.targetId)))[0]?.u ?? null;
+    if (['user', 'group', 'event', 'ritual_answer'].includes(body.targetType)) {
+      targetUserId = await contentOwner(ctx.db, a.userId, body.targetType, body.targetId);
+      if (!targetUserId) throw notFound('Report target');
+    }
+    if (body.targetType === 'dating_profile' || body.targetType === 'expert' || body.targetType === 'matchmaking_profile') targetUserId = body.targetId;
+    if (body.targetType === 'post' || body.targetType === 'comment') {
+      // Only something the reporter can open, so reporting never confirms that a private post exists.
+      const [c] = body.targetType === 'comment' ? await ctx.db.select().from(s.comments).where(eq(s.comments.id, body.targetId)) : [];
+      const [p] = body.targetType === 'comment' && !c ? [] : await ctx.db.select().from(s.posts).where(eq(s.posts.id, c?.postId ?? body.targetId));
+      if (!p || !(await canViewPost(ctx.db, a.userId, p))) throw notFound('Report target');
+      targetUserId = c ? c.authorId : p.authorId;
+    }
     if (body.targetType === 'quiz') targetUserId = (await ctx.db.select({ u: s.memberQuizzes.authorId }).from(s.memberQuizzes).where(eq(s.memberQuizzes.id, body.targetId)))[0]?.u ?? null;
     if (body.targetType === 'creator') targetUserId = body.targetId;
     if (body.targetType === 'listing') targetUserId = (await ctx.db.select({ u: s.circleListings.sellerId }).from(s.circleListings).where(eq(s.circleListings.id, body.targetId)))[0]?.u ?? null;
     if (body.targetType === 'tournament') targetUserId = (await ctx.db.select({ u: s.tournaments.hostId }).from(s.tournaments).where(eq(s.tournaments.id, body.targetId)))[0]?.u ?? null;
-    if (body.targetType === 'comment') targetUserId = (await ctx.db.select({ u: s.comments.authorId }).from(s.comments).where(eq(s.comments.id, body.targetId)))[0]?.u ?? null;
+    if ((body.targetType === 'quiz' || body.targetType === 'tournament') && !targetUserId) throw notFound('Report target');
     if (body.targetType === 'message') {
       const [m] = await ctx.db.select().from(s.messages).where(eq(s.messages.id, body.targetId));
       const [member] = m ? await ctx.db.select().from(s.conversationMembers).where(and(eq(s.conversationMembers.conversationId, m.conversationId), eq(s.conversationMembers.userId, a.userId))) : [];
@@ -796,10 +823,13 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
       targetUserId = sub.userId;
     }
     const queue = ['dating_profile', 'matchmaking_profile'].includes(body.targetType) || body.reason === 'underage' || body.reason === 'scam' ? 'dating_safety' : ['product', 'vendor', 'expert', 'review'].includes(body.targetType) ? 'marketplace' : 'general';
-    const priority = ['underage', 'self_harm', 'scam'].includes(body.reason) ? 1 : 2;
+    const priority = (URGENT_REASONS as readonly string[]).includes(body.reason) ? 1 : 2;
     const [r] = await ctx.db.insert(s.reports).values({ reporterId: a.userId, ...body, targetUserId, queue, priority }).returning();
     await track(ctx.db, a.userId, 'report_submitted', { targetType: body.targetType, reason: body.reason });
-    return { report: { id: r.id, status: r.status }, message: 'Thanks — our moderation team will review this. You can also block this person at any time.' };
+    const safety = ctx.config.SAFETY_EMAIL ?? ctx.config.SUPPORT_EMAIL;
+    // Reports about children's safety reach a person at once. The email holds no names and none of the content.
+    if (['child_safety', 'underage'].includes(body.reason) && safety) await sendEmail(ctx, ctx.db, safety, 'Urgent: child-safety report', `A child-safety report needs a person now.\n\nReport: ${r.id}\nReason: ${body.reason}\nOpen: ${ctx.config.APP_ORIGIN}/admin/reports\n\nFollow the child-safety steps in docs/MODERATION.md.`);
+    return { report: { id: r.id, status: r.status, reviewBy: reportDueAt(r) }, message: 'Thanks — our moderation team will review this. You can also block this person at any time.' };
   });
 
   app.get('/api/v1/reports/mine', async (req) => {

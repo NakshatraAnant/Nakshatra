@@ -138,7 +138,7 @@ function UserDialog({ id, onClose }: { id: string; onClose: () => void }) {
 function Moderation() {
   const [queue, setQueue] = useState('');
   const [status, setStatus] = useState('open');
-  const q = useQuery({ queryKey: ['admin-reports', queue, status], queryFn: () => get<{ reports: { id: string; targetType: string; targetId: string; reason: string; details: string; queue: string; priority: number; status: string; createdAt: string; reporter?: { displayName: string }; targetUser?: { displayName: string; handle: string } | null; preview: string | null; priorReports: number }[] }>(`admin/reports?${new URLSearchParams({ ...(queue && { queue }), status })}`) });
+  const q = useQuery({ queryKey: ['admin-reports', queue, status], queryFn: () => get<{ reports: { id: string; targetType: string; targetId: string; reason: string; details: string; queue: string; priority: number; status: string; createdAt: string; dueAt: string; overdue: boolean; penName: string | null; context: string | null; media: string[]; reporter?: { displayName: string }; targetUser?: { displayName: string; handle: string } | null; preview: string | null; priorReports: number }[] }>(`admin/reports?${new URLSearchParams({ ...(queue && { queue }), status })}`) });
   const act = useAct(['admin-reports']);
   const [reason, setReason] = useState<Record<string, string>>({});
   return (
@@ -147,9 +147,12 @@ function Moderation() {
       <QueryState q={q}>{(d) => (
         <ul className="space-y-3">{d.reports.map((r) => (
           <li key={r.id} className="card p-4">
-            <div className="flex flex-wrap items-center gap-2"><Badge tone={r.priority === 1 ? 'danger' : 'warning'}>P{r.priority}</Badge><Badge>{r.queue}</Badge><span className="text-sm text-fg">{cap(r.reason)} · {r.targetType}</span><span className="text-xs text-fg-3">{relative(r.createdAt)} · by {r.reporter?.displayName}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><Badge tone={r.priority === 1 ? 'danger' : 'warning'}>P{r.priority}</Badge><Badge>{r.queue}</Badge><span className="text-sm text-fg">{cap(r.reason)} · {r.targetType}</span><span className="text-xs text-fg-3">{relative(r.createdAt)} · by {r.reporter?.displayName}</span>{r.status === 'open' && <Badge tone={r.overdue ? 'danger' : 'neutral'}>{r.overdue ? 'Overdue' : `Review by ${new Date(r.dueAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`}</Badge>}</div>
+            {r.penName && <p className="mt-1 text-sm text-fg-2">Posted under the pen name “{r.penName}” · {r.priorReports} report(s) total. The account behind it is not shown; actions still reach it.</p>}
             {r.targetUser && <p className="mt-1 text-sm text-fg-2">Target: {r.targetUser.displayName} (@{r.targetUser.handle}) · {r.priorReports} report(s) total</p>}
             {r.preview && <blockquote className="mt-2 border-l-2 border-line pl-3 text-sm text-fg-2">{r.preview}</blockquote>}
+            {r.media.map((m) => /\.(m4a|webm|ogg|mp3)$/.test(m) ? <audio key={m} controls preload="none" src={m} className="mt-2 w-full max-w-sm" aria-label="Reported voice note" /> : <a key={m} href={m} target="_blank" rel="noreferrer" className="mt-2 mr-3 inline-block text-sm underline">Open reported photo</a>)}
+            {r.context && <p className="mt-1 text-xs text-fg-3">Where: {r.context}</p>}
             {r.details && <p className="mt-1 text-xs text-fg-3">Reporter note: {r.details}</p>}
             {r.status === 'open' && (
               <div className="mt-3 flex flex-wrap items-center gap-2">

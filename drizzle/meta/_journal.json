@@ -232,6 +232,13 @@
       "when": 1798018432710,
       "tag": "0032_mobile_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798020318597,
+      "tag": "0033_push_locale",
+      "breakpoints": true
     }
   ]
 }

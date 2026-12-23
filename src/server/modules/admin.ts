@@ -15,6 +15,7 @@ import { displayNames } from '../services/identity';
 import { deleteAccount } from './account';
 import { refreshRules } from '../services/content';
 import { invalidateModuleCache } from '../services/modules';
+import { hideContent, reportDueAt, reportedContent, restoreContent } from '../services/safety';
 
 const ROLES: Role[] = ['admin', 'moderator', 'support', 'expert', 'creator', 'vendor', 'seller'];
 
@@ -102,13 +103,17 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const names = await displayNames(ctx.db, rows.flatMap((r) => [r.reporterId, r.targetUserId].filter(Boolean) as string[]));
     const out = [];
     for (const r of rows) {
-      let preview: string | null = null;
-      if (r.targetType === 'post') preview = (await ctx.db.select({ b: s.posts.body }).from(s.posts).where(eq(s.posts.id, r.targetId)))[0]?.b ?? null;
-      if (r.targetType === 'comment') preview = (await ctx.db.select({ b: s.comments.body }).from(s.comments).where(eq(s.comments.id, r.targetId)))[0]?.b ?? null;
+      const content = await reportedContent(ctx.db, r.targetType, r.targetId);
+      let preview: string | null = content.text;
       if (r.targetType === 'message') preview = (await ctx.db.select({ b: s.messages.body }).from(s.messages).where(eq(s.messages.id, r.targetId)))[0]?.b ?? null;
       if (r.targetType === 'dating_profile') preview = (await ctx.db.select({ b: s.datingProfiles.bio }).from(s.datingProfiles).where(eq(s.datingProfiles.userId, r.targetId)))[0]?.b ?? null;
       const [{ priorReports }] = r.targetUserId ? await ctx.db.select({ priorReports: sql<number>`count(*)::int` }).from(s.reports).where(eq(s.reports.targetUserId, r.targetUserId)) : [{ priorReports: 0 }];
-      out.push({ ...r, reporter: names.get(r.reporterId), targetUser: r.targetUserId ? names.get(r.targetUserId) : null, preview, priorReports });
+      // A pen name stays a pen name for staff too. Every action still works: the server knows whom it applies to.
+      const { targetUserId: _hidden, ...shown } = r;
+      out.push({
+        ...(content.penName ? shown : r), reporter: names.get(r.reporterId), targetUser: r.targetUserId && !content.penName ? names.get(r.targetUserId) : null,
+        penName: content.penName, context: content.context, media: content.media, preview, priorReports, dueAt: reportDueAt(r), overdue: r.status === 'open' && reportDueAt(r) < new Date(),
+      });
     }
     return { reports: out };
   });
@@ -122,8 +127,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     if (['actioned', 'dismissed'].includes(r.status)) throw conflict('This report has already been resolved.');
     await ctx.db.transaction(async (tx) => {
       if (action === 'hide_content') {
-        if (r.targetType === 'post') await tx.update(s.posts).set({ hiddenByModeration: true }).where(eq(s.posts.id, r.targetId));
-        else if (r.targetType === 'comment') await tx.update(s.comments).set({ hiddenByModeration: true }).where(eq(s.comments.id, r.targetId));
+        if (await hideContent(tx, r.targetType, r.targetId)) { /* hidden */ }
         else if (r.targetType === 'message') await tx.update(s.messages).set({ deletedAt: new Date() }).where(eq(s.messages.id, r.targetId));
         else if (r.targetType === 'review') await tx.update(s.reviews).set({ status: 'hidden' }).where(eq(s.reviews.id, r.targetId));
         else throw badRequest('This target type cannot be hidden; choose another action.');
@@ -168,6 +172,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     if (decision === 'overturned') {
       await ctx.db.update(s.users).set({ status: 'active', suspendedReason: null }).where(and(eq(s.users.id, ap.userId), eq(s.users.status, 'suspended')));
       await ctx.db.update(s.datingProfiles).set({ suspendedAt: null }).where(eq(s.datingProfiles.userId, ap.userId));
+      const [orig] = ap.moderationActionId ? await ctx.db.select().from(s.moderationActions).where(eq(s.moderationActions.id, ap.moderationActionId)) : [];
+      if (orig?.action === 'hide_content') await restoreContent(ctx.db, orig.targetType, orig.targetId);
     }
     await audit(ctx.db, { actorId: a.userId, action: `appeal.${decision}`, targetType: 'appeal', targetId: id, meta: { note }, ip: ip(req) });
     await notify(ctx, ctx.db, { userId: ap.userId, category: 'security', title: `Your appeal was ${decision === 'overturned' ? 'accepted' : 'reviewed'}`, body: note });
