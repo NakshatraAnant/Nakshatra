@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm audit --omit=dev --audit-level=high
 
   build:
     runs-on: ubuntu-latest
@@ -109,7 +110,7 @@ jobs:
         run: |
           psql "$SOURCE_URL" -c 'create database restored'
           # The dump tool must be at least as new as the server.
-          said=$(bash scripts/backup-drill.sh) || { echo "::error::$said"; exit 1; }
+          said=$(bash scripts/backup-drill.sh 2>&1) || { echo "::error::$(echo "$said" | tail -c 1500 | tr '\n' ' ')"; exit 1; }
           echo "::notice title=Backup drill::$said"
       - name: Start the production server on the restored copy
         run: |

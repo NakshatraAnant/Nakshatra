@@ -10,6 +10,7 @@ import { requireAuth } from '../lib/auth';
 import { notify } from '../lib/notify';
 import { awardXp, evaluateAchievements } from '../lib/rewards';
 import { displayNames } from '../services/identity';
+import { blockedIds } from '../services/safety';
 import { circleMembership, checkCircleActivation } from '../services/circles';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { evaluateReferral } from '../services/referrals';
@@ -435,6 +436,12 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const state = sess.state as Partial<SessionState>;
     const parts = await ctx.db.select().from(s.gameParticipants).where(eq(s.gameParticipants.sessionId, id)).orderBy(s.gameParticipants.joinedAt);
     const names = await displayNames(ctx.db, parts.map((p) => p.userId));
+    // Two people who blocked each other may still share a circle's game: each is just "Player" to the other.
+    const blocked = await blockedIds(ctx.db, a.userId);
+    // Results are kept as finished sentences, so the name is taken out of those too.
+    const unseen = parts.filter((p) => blocked.has(p.userId)).map((p) => names.get(p.userId)?.displayName ?? '').filter(Boolean).map((n) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}\\p{N}])`, 'gu'));
+    for (const p of parts) if (blocked.has(p.userId)) names.delete(p.userId);
+    const hideBlocked = <T>(value: T): T => (unseen.length ? JSON.parse(JSON.stringify(value), (_k, v: unknown) => (typeof v === 'string' ? unseen.reduce((x, n) => x.replace(n, 'Player'), v) : v)) as T : value);
     const round = sess.status === 'active' ? state.rounds![sess.roundIndex] : null;
     const subs = round ? await roundSubs(ctx.db, id, sess.roundIndex) : [];
     const activeIds = (await activeParticipants(ctx.db, id)).map((p) => p.userId);
@@ -444,7 +451,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const secretRound = Boolean(round && hidesAuthor(round));
     const mySub = subs.find((x) => x.userId === a.userId);
     const [circle] = sess.circleId ? await ctx.db.select({ name: s.groups.name }).from(s.groups).where(eq(s.groups.id, sess.circleId)) : [];
-    return {
+    return hideBlocked({
       session: { id: sess.id, status: sess.status, gameKey: sess.gameKey, circleId: sess.circleId, circleName: circle?.name ?? null, hostId: sess.hostId, roundIndex: sess.roundIndex, totalRounds: state.rounds?.length ?? 0, createdAt: sess.createdAt, completedAt: sess.completedAt },
       game: { key: def.key, name: def.name, tagline: def.tagline, howToPlay: def.howToPlay, safety: def.safety, consents: def.consents ?? [], minPlayers: def.minPlayers, maxPlayers: def.maxPlayers, category: def.category },
       me: { joined: Boolean(me && !me.leftAt), isHost: sess.hostId === a.userId, allowReuse: me?.allowReuse ?? false, shareIdentity: me?.shareIdentity ?? false, canAct: Boolean(round && me && !me.leftAt && canAct(round, a.userId)), submission: mySub ? { id: mySub.id, payload: mySub.payload } : null },
@@ -453,7 +460,7 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
       history: (state.rounds ?? []).map((r, i) => ({ index: i, title: r.title, prompt: r.prompt, reveal: state.reveals?.[String(i)] ?? null })).filter((h) => h.reveal),
       summary: state.summary ?? null,
       payouts: state.payouts ? Object.entries(state.payouts).map(([userId, pts]) => ({ name: names.get(userId)?.displayName ?? 'Player', playPoints: pts })) : null,
-    };
+    });
   });
 
   void lt;

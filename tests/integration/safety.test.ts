@@ -144,6 +144,25 @@ describe('everything people make can be reported, hidden and appealed', () => {
     expect((await owner.c.get(`/api/v1/circles/${circle}`)).members.find((m: { userId: string }) => m.userId === a.userId).blocked).toBe(true);
   });
 
+  it('a blocked member has no name in a shared game, for either of them', async () => {
+    const [a, b, c] = [await member('Gameone Asha'), await member('Gametwo Vik'), await member('Gamethree Mei')];
+    const circle = await circleOf(a, b, c);
+    const id = (await a.c.post('/api/v1/play/sessions', { gameKey: 'this_or_that', circleId: circle })).session.id;
+    for (const m of [b, c]) await m.c.post(`/api/v1/play/sessions/${id}/join`, {});
+    await a.c.post(`/api/v1/play/sessions/${id}/start`);
+    for (let r = 0; r < 12; r++) {
+      const now = await a.c.get(`/api/v1/play/sessions/${id}`);
+      if (now.session.status !== 'active') break;
+      for (const m of [a, b, c]) await m.c.req('POST', `/api/v1/play/sessions/${id}/submit`, { payload: { optionId: now.round.options[0].id } });
+    }
+    const seen = async (m: Member) => JSON.stringify(await m.c.get(`/api/v1/play/sessions/${id}`));
+    expect(await seen(a)).toContain('Gametwo Vik');
+    await a.c.post(`/api/v1/blocks/${b.userId}`);
+    expect(await seen(a)).not.toContain('Gametwo Vik');
+    expect(await seen(b)).not.toContain('Gameone Asha');
+    expect(await seen(c)).toContain('Gametwo Vik');
+  });
+
   it('slows down brand-new accounts', async () => {
     const m = await member('Fresh');
     const circle = (await m.c.post('/api/v1/circles', { name: 'Fresh circle' })).circle.id;

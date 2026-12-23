@@ -34,6 +34,15 @@ describe('simultaneous requests', () => {
     expect(await seats(id)).toBe(def.maxPlayers);
   });
 
+  it('events: a gathering never has more people than places', async () => {
+    const crowd = await people(7, 'Place');
+    const circle = await circleOf(crowd[0], crowd.slice(1));
+    const [e] = await t.ctx.db.insert(s.events).values({ hostId: crowd[0].userId, groupId: circle, title: 'Small table', description: '', startsAt: new Date(Date.now() + 86400000), endsAt: new Date(Date.now() + 90000000), mode: 'online', capacity: 3 }).returning();
+    const res = await Promise.all(crowd.map((m) => m.c.req('POST', `/api/v1/events/${e.id}/rsvp`, { status: 'going' })));
+    expect(res.filter((r) => r.status === 200)).toHaveLength(3);
+    expect(res.filter((r) => r.status === 409)).toHaveLength(4);
+  });
+
   it('start and join together: everyone told they joined is in the game’s list of players', async () => {
     const crowd = await people(6, 'Start');
     const circle = await circleOf(crowd[0], crowd.slice(1));

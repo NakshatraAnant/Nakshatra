@@ -743,11 +743,15 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
     const [e] = await ctx.db.select().from(s.events).where(and(eq(s.events.id, id), eventVisibleSql(a.userId)));
     if (!e || e.status === 'cancelled') throw notFound('Event');
     if (e.pricePaise > 0) throw badRequest(e.groupId ? 'This event needs a ticket. Paid tickets are refunded automatically only if the host cancels.' : 'Paid events are booked through the marketplace.');
-    if (status === 'going' && e.capacity) {
-      const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.eventRsvps).where(and(eq(s.eventRsvps.eventId, id), eq(s.eventRsvps.status, 'going'), ne(s.eventRsvps.userId, a.userId)));
-      if (n >= e.capacity) throw conflict('This event is full.');
-    }
-    await ctx.db.insert(s.eventRsvps).values({ eventId: id, userId: a.userId, status }).onConflictDoUpdate({ target: [s.eventRsvps.eventId, s.eventRsvps.userId], set: { status } });
+    await ctx.db.transaction(async (tx) => {
+      if (status === 'going' && e.capacity) {
+        // Places are counted and taken under the event's lock, so two people can never take the last one.
+        await tx.select({ id: s.events.id }).from(s.events).where(eq(s.events.id, id)).for('update');
+        const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.eventRsvps).where(and(eq(s.eventRsvps.eventId, id), eq(s.eventRsvps.status, 'going'), ne(s.eventRsvps.userId, a.userId)));
+        if (n >= e.capacity) throw conflict('This event is full.');
+      }
+      await tx.insert(s.eventRsvps).values({ eventId: id, userId: a.userId, status }).onConflictDoUpdate({ target: [s.eventRsvps.eventId, s.eventRsvps.userId], set: { status } });
+    });
     if (status === 'going') {
       await ctx.db.insert(s.scheduledReminders).values({ userId: a.userId, category: 'social', title: `Starting soon: ${e.title}`, link: e.groupId ? `/circles/${e.groupId}?tab=events` : '/social/events', dueAt: new Date(e.startsAt.getTime() - 3600000), sourceKey: `event:${id}` }).onConflictDoNothing();
     }
