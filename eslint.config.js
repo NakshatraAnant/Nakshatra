@@ -3,11 +3,11 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', '.data', 'drizzle', 'uploads', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'node_modules', '.data', 'drizzle', 'uploads', 'playwright-report', 'test-results', 'mobile/.expo', 'mobile/dist', 'mobile/android', 'mobile/ios'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/web/**/*.{ts,tsx}'],
+    files: ['src/web/**/*.{ts,tsx}', 'mobile/src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: { ...reactHooks.configs.recommended.rules },
   },
@@ -28,4 +28,11 @@ export default tseslint.config(
     files: ['src/server/db/*-cli.ts', 'scripts/**/*.ts'],
     rules: { 'no-console': 'off' },
   },
+  {
+    // Expo loads its config plugins and Metro's settings as CommonJS.
+    files: ['mobile/plugins/*.js', 'mobile/metro.config.js'],
+    languageOptions: { globals: { require: 'readonly', module: 'writable', __dirname: 'readonly', process: 'readonly', URL: 'readonly' } },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  { files: ['mobile/scripts/*.mjs'], languageOptions: { globals: { process: 'readonly' } } },
 );

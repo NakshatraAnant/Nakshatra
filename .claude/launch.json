@@ -65,6 +65,47 @@
         "PAYMENTS_ENABLED": "false",
         "MAIL_TRANSPORT": "dev_mailbox"
       }
+    },
+    {
+      "name": "mobile-api",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "tsx",
+        "src/server/main.ts"
+      ],
+      "port": 4600,
+      "autoPort": false,
+      "env": {
+        "NODE_ENV": "development",
+        "PORT": "4600",
+        "HOST": "127.0.0.1",
+        "APP_ORIGIN": "http://localhost:8081",
+        "PGLITE_DIR": ".data/pglite-mobile",
+        "UPLOAD_DIR": ".data/uploads-mobile",
+        "PAYMENT_PROVIDER": "none",
+        "PAYMENTS_ENABLED": "false",
+        "MAIL_TRANSPORT": "dev_mailbox",
+        "DATABASE_URL": ""
+      }
+    },
+    {
+      "name": "mobile-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "mobile",
+        "run",
+        "web"
+      ],
+      "port": 8081,
+      "autoPort": false,
+      "env": {
+        "NAKSHATRA_API": "http://127.0.0.1:4600",
+        "EXPO_PUBLIC_API_URL": "http://localhost:8081",
+        "EXPO_NO_TELEMETRY": "1",
+        "BROWSER": "none",
+        "CI": "1"
+      }
     }
   ]
 }
