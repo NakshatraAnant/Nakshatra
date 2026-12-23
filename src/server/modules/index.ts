@@ -47,6 +47,7 @@ import { circleMarketRoutes } from './circleMarket';
 import { journalRoutes } from './journal';
 import { collabRoutes } from './collabs';
 import { yearReviewRoutes } from './yearReview';
+import { mobileRoutes } from './mobile';
 
 async function paymentRoutes(app: FastifyInstance, ctx: Ctx) {
   /** Provider webhooks: signature-verified and idempotent (see lib/payments.ts). */
@@ -133,6 +134,7 @@ export async function registerModules(app: FastifyInstance, ctx: Ctx) {
   await journalRoutes(app, ctx);
   await collabRoutes(app, ctx);
   await yearReviewRoutes(app, ctx);
+  await mobileRoutes(app, ctx);
   await paymentRoutes(app, ctx);
   await internalRoutes(app, ctx);
 }

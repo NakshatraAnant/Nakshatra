@@ -108,6 +108,13 @@ export const notificationSettings = pgTable('notification_settings', {
   dailyCap: integer('daily_cap').notNull().default(10),
   unsubscribedAllEmailAt: timestamp('unsubscribed_all_email_at', { withTimezone: true }),
   unsubscribeTokenHash: text('unsubscribe_token_hash'),
+  /** Push messages wait for the morning unless the member turns this off (security alerts never wait). */
+  pushQuiet: boolean('push_quiet').notNull().default(true),
+  /** Set once push choices exist, so registering a second phone never resets them. */
+  pushConfiguredAt: timestamp('push_configured_at', { withTimezone: true }),
+  /** "HH:MM" in the member's time zone; null (the default) = no daily reminder. */
+  ritualReminderAt: text('ritual_reminder_at'),
+  ritualReminderSentOn: text('ritual_reminder_sent_on'),
 });
 
 export const notificationTemplates = pgTable('notification_templates', {

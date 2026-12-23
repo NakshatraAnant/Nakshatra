@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import QRCode from 'qrcode';
 import * as s from '../db/schema';
@@ -13,7 +13,7 @@ import { AppError, badRequest, conflict, notFound, parse, unauthorized } from '.
 import { evaluateReferral } from '../services/referrals';
 import { claimPendingGiftsForUser } from '../services/gifts';
 import { clearRecoveryCodes, consumeRecoveryCode, issueRecoveryCodes, looksLikeRecoveryCode, recoveryCodesRemaining } from '../services/mfaRecovery';
-import { CSRF_COOKIE, SESSION_COOKIE, SESSION_DAYS, requireAuth } from '../lib/auth';
+import { APP_TOKEN_PREFIX, APP_TOKEN_ROTATE_DAYS, CSRF_COOKIE, SESSION_COOKIE, SESSION_DAYS, bearerToken, requireAuth } from '../lib/auth';
 import { notify, sendEmail, NOTIFICATION_CATEGORIES } from '../lib/notify';
 
 export const POLICY_VERSION = '2026-10-v1';
@@ -21,7 +21,15 @@ export const POLICY_VERSION = '2026-10-v1';
 const Password = z.string().min(10, 'Use at least 10 characters.').max(200);
 const Email = z.string().trim().toLowerCase().max(254).pipe(z.email('Enter a valid email address.'));
 
+/** `client: 'app'` answers with a bearer token instead of setting a cookie. */
+const ClientFields = {
+  client: z.enum(['web', 'app']).default('web'),
+  deviceName: z.string().trim().max(60).regex(/^[^\p{C}]*$/u).optional(),
+};
+type ClientInfo = { client: 'web' | 'app'; deviceName?: string };
+
 export const SignupBody = z.object({
+  ...ClientFields,
   email: Email,
   password: Password,
   displayName: z.string().trim().min(1).max(60),
@@ -32,7 +40,7 @@ export const SignupBody = z.object({
   shareSlug: z.string().trim().min(8).max(32).optional(),
 });
 
-const LoginBody = z.object({ email: Email, password: z.string().min(1).max(200), totp: z.string().max(10).optional(), recoveryCode: z.string().max(40).optional() });
+const LoginBody = z.object({ ...ClientFields, email: Email, password: z.string().min(1).max(200), totp: z.string().max(10).optional(), recoveryCode: z.string().max(40).optional() });
 
 function slugHandle(name: string): string {
   const base = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 16) || 'star';
@@ -45,16 +53,23 @@ async function recoveryCodeUsed(ctx: Ctx, userId: string, ip: string) {
   await notify(ctx, ctx.db, { userId, category: 'security', title: 'A recovery code was used to sign in', body: `${remaining} recovery code${remaining === 1 ? '' : 's'} left. If this wasn’t you, change your password and create new codes in Settings → Security.`, link: '/settings/security' });
 }
 
-export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyRequest, userId: string, mfaPassed: boolean) {
-  const token = randomToken(32);
+/** Starts a session. Web sessions live in an HttpOnly cookie; app sessions return a bearer token (shown once, stored hashed). */
+export async function createSession(ctx: Ctx, reply: FastifyReply, req: FastifyRequest, userId: string, mfaPassed: boolean, from: ClientInfo = { client: 'web' }): Promise<{ session?: AppSession }> {
+  const token = (from.client === 'app' ? APP_TOKEN_PREFIX : '') + randomToken(32);
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000);
   await ctx.db.insert(s.sessions).values({
     userId, tokenHash: sha256(token), expiresAt, ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300), mfaPassed,
+    client: from.client, deviceName: from.client === 'app' ? from.deviceName || 'Phone' : null,
   });
+  if (from.client === 'app') return { session: appSession(token, expiresAt) };
   reply.setCookie(SESSION_COOKIE, token, {
     httpOnly: true, sameSite: 'lax', secure: ctx.config.isProd, path: '/', expires: expiresAt,
   });
+  return {};
 }
+
+interface AppSession { token: string; expiresAt: string; rotateAfter: string }
+const appSession = (token: string, expiresAt: Date): AppSession => ({ token, expiresAt: expiresAt.toISOString(), rotateAfter: new Date(Date.now() + APP_TOKEN_ROTATE_DAYS * 86400000).toISOString() });
 
 export async function issueEmailToken(ctx: Ctx, userId: string, purpose: 'verify_email' | 'reset_password', hours: number) {
   const token = randomToken(24);
@@ -135,8 +150,8 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     const token = await issueEmailToken(ctx, userId, 'verify_email', 48);
     await sendEmail(ctx, ctx.db, body.email, 'Verify your Nakshatra email', `Welcome to Nakshatra.\n\nVerify your email: ${ctx.config.APP_ORIGIN}/verify-email?token=${token}\n\nThis link expires in 48 hours.`);
-    await createSession(ctx, reply, req, userId, true);
-    return reply.code(201).send({ user: await meFor(ctx, userId) });
+    const started = await createSession(ctx, reply, req, userId, true, body);
+    return reply.code(201).send({ user: await meFor(ctx, userId), ...started });
   });
 
   app.post('/api/v1/auth/login', strict, async (req, reply) => {
@@ -165,11 +180,40 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       if (recoveryOk) await recoveryCodeUsed(ctx, u.id, req.ip);
       mfaPassed = true;
     }
-    await createSession(ctx, reply, req, u.id, mfaPassed);
+    const started = await createSession(ctx, reply, req, u.id, mfaPassed, body);
     await audit(ctx.db, { actorId: u.id, action: 'auth.login', ip: req.ip });
     if (u.createdAt.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) await track(ctx.db, u.id, 'return_visit');
-    await notify(ctx, ctx.db, { userId: u.id, category: 'security', title: 'New sign-in to your account', body: `Signed in from ${String(req.headers['user-agent'] ?? 'a browser').slice(0, 60)}. If this wasn’t you, revoke the session in Settings → Security.`, link: '/settings/security' });
-    return reply.send({ user: await meFor(ctx, u.id) });
+    await notify(ctx, ctx.db, { userId: u.id, category: 'security', title: 'New sign-in to your account', body: `Signed in from ${body.client === 'app' ? `the app on ${body.deviceName || 'a phone'}` : String(req.headers['user-agent'] ?? 'a browser').slice(0, 60)}. If this wasn’t you, revoke the session in Settings → Security.`, link: '/settings/security' });
+    return reply.send({ user: await meFor(ctx, u.id), ...started });
+  });
+
+  /**
+   * Swaps the app's token for a new one and extends the session. The old token keeps working until the new one is
+   * first used, so a reply lost on a bad connection never signs anyone out; after that it stops within a minute.
+   */
+  app.post('/api/v1/auth/token/rotate', strict, async (req) => {
+    const a = requireAuth(req, { allowSuspended: true });
+    const current = bearerToken(req);
+    if (a.client !== 'app' || !current) throw badRequest('Only the app uses tokens.');
+    const token = APP_TOKEN_PREFIX + randomToken(32);
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000);
+    const hash = sha256(current);
+    // Conditional on the token that was presented, so of two simultaneous rotations only a still-valid token wins.
+    const res = await ctx.db.update(s.sessions).set({ tokenHash: sha256(token), previousTokenHash: hash, previousExpiresAt: sql`case when ${s.sessions.tokenHash} = ${hash} then ${s.sessions.expiresAt} else ${s.sessions.previousExpiresAt} end`, rotatedAt: new Date(), expiresAt })
+      .where(and(eq(s.sessions.id, a.sessionId), isNull(s.sessions.revokedAt), or(eq(s.sessions.tokenHash, hash), and(eq(s.sessions.previousTokenHash, hash), gt(s.sessions.previousExpiresAt, new Date()))))).returning({ id: s.sessions.id });
+    if (!res.length) throw new AppError(401, 'invalid_token', 'You have been signed out. Sign in again to continue.');
+    return { session: appSession(token, expiresAt) };
+  });
+
+  /** Signs out every device, or every device except this one. */
+  app.post('/api/v1/auth/logout-all', strict, async (req, reply) => {
+    const a = requireAuth(req, { allowSuspended: true });
+    const { keepCurrent } = parse(z.object({ keepCurrent: z.boolean().default(false) }), req.body ?? {});
+    const ended = await ctx.db.update(s.sessions).set({ revokedAt: new Date() })
+      .where(and(eq(s.sessions.userId, a.userId), isNull(s.sessions.revokedAt), keepCurrent ? ne(s.sessions.id, a.sessionId) : undefined)).returning({ id: s.sessions.id });
+    await audit(ctx.db, { actorId: a.userId, action: 'auth.logout_all', ip: req.ip, meta: { ended: ended.length, keptCurrent: keepCurrent } });
+    if (!keepCurrent && a.client === 'web') reply.clearCookie(SESSION_COOKIE, { path: '/' });
+    return reply.send({ ok: true, ended: ended.length });
   });
 
   app.post('/api/v1/auth/logout', async (req, reply) => {
@@ -254,7 +298,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const rows = await ctx.db.select().from(s.sessions).where(and(eq(s.sessions.userId, a.userId), isNull(s.sessions.revokedAt)));
     return {
       sessions: rows.filter((r) => r.expiresAt > new Date()).map((r) => ({
-        id: r.id, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, userAgent: r.userAgent, current: r.id === a.sessionId,
+        id: r.id, createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, userAgent: r.userAgent, client: r.client, deviceName: r.deviceName, current: r.id === a.sessionId,
       })),
     };
   });

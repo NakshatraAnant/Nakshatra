@@ -7,6 +7,7 @@ import { audit, track } from '../lib/context';
 import { AppError, badRequest, forbidden, notFound, parse } from '../lib/http';
 import { requireAuth } from '../lib/auth';
 import { randomToken, sha256 } from '../lib/crypto';
+import { inviteCodeHash, newInviteCode, normaliseInviteCode } from '../services/inviteCodes';
 import { notify } from '../lib/notify';
 import { displayNames } from '../services/identity';
 import { circleLevel } from '../services/progress';
@@ -125,10 +126,12 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     const { member, circle } = await requireCircle(ctx.db, id, a.userId);
     if (!isAdmin(member) && circle.invitePolicy !== 'members') throw forbidden('Only circle admins can invite in this circle.');
     const token = randomToken(24);
+    // The same invite as something a friend can type, for when they install the app after opening the link.
+    const code = newInviteCode();
     const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 86400000);
-    const [inv] = await ctx.db.insert(s.circleInvites).values({ circleId: id, createdBy: a.userId, tokenHash: sha256(token), expiresAt, maxUses: INVITE_MAX_USES }).returning();
+    const [inv] = await ctx.db.insert(s.circleInvites).values({ circleId: id, createdBy: a.userId, tokenHash: sha256(token), codeHash: inviteCodeHash(ctx.config, code), expiresAt, maxUses: INVITE_MAX_USES }).returning();
     await track(ctx.db, a.userId, 'circle_invite_created', {});
-    return { invite: { id: inv.id, expiresAt, maxUses: inv.maxUses }, url: `${ctx.config.APP_ORIGIN}/c/join/${token}`, token };
+    return { invite: { id: inv.id, expiresAt, maxUses: inv.maxUses }, url: `${ctx.config.APP_ORIGIN}/c/join/${token}`, token, code };
   });
 
   app.get('/api/v1/circles/:id/invites', async (req) => {
@@ -150,7 +153,8 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   async function inviteFor(token: string) {
-    const [inv] = await ctx.db.select().from(s.circleInvites).where(eq(s.circleInvites.tokenHash, sha256(token)));
+    const code = normaliseInviteCode(token);
+    const [inv] = await ctx.db.select().from(s.circleInvites).where(code ? eq(s.circleInvites.codeHash, inviteCodeHash(ctx.config, code)) : eq(s.circleInvites.tokenHash, sha256(token)));
     if (!inv) throw notFound('Invite');
     const [circle] = await ctx.db.select().from(s.groups).where(and(eq(s.groups.id, inv.circleId), isNull(s.groups.archivedAt)));
     if (!circle) throw notFound('Invite');
@@ -162,7 +166,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
 
   /** Public preview of an invite: only the circle name, theme, size and inviter. No members, posts or activity. */
   app.get('/api/v1/circle-invites/:token', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
-    const { token } = parse(z.object({ token: z.string().min(16).max(64) }), req.params);
+    const { token } = parse(z.object({ token: z.string().min(10).max(64) }), req.params);
     const { inv, circle } = await inviteFor(token);
     const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.groupMembers).where(and(eq(s.groupMembers.groupId, circle.id), eq(s.groupMembers.status, 'active')));
     const inviter = (await displayNames(ctx.db, [inv.createdBy])).get(inv.createdBy);
@@ -173,7 +177,7 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post('/api/v1/circle-invites/:token/accept', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const a = requireAuth(req);
-    const { token } = parse(z.object({ token: z.string().min(16).max(64) }), req.params);
+    const { token } = parse(z.object({ token: z.string().min(10).max(64) }), req.params);
     await requireFeature(ctx.db, 'circles', a.userId);
     const { inv, circle } = await inviteFor(token);
     const [existing] = await ctx.db.select().from(s.groupMembers).where(and(eq(s.groupMembers.groupId, circle.id), eq(s.groupMembers.userId, a.userId)));
@@ -184,15 +188,18 @@ export async function circleRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     if (existing?.status === 'active') return { circleId: circle.id, joined: false };
     const joined = await ctx.db.transaction(async (tx) => {
+      // The membership row decides the winner: two taps on "Join" join once and use up one place on the invite.
+      const added = await tx.insert(s.groupMembers).values({ groupId: circle.id, userId: a.userId, role: 'member', status: 'active' })
+        .onConflictDoUpdate({ target: [s.groupMembers.groupId, s.groupMembers.userId], set: { status: 'active', role: 'member' }, setWhere: sql`${s.groupMembers.status} not in ('active', 'banned')` }).returning({ u: s.groupMembers.userId });
+      if (!added.length) return false;
       // Atomic use count: concurrent accepts can never exceed maxUses.
       const used = await tx.update(s.circleInvites).set({ uses: sql`${s.circleInvites.uses} + 1` }).where(and(eq(s.circleInvites.id, inv.id), lt(s.circleInvites.uses, s.circleInvites.maxUses))).returning();
       if (!used.length) throw new AppError(410, 'invite_used_up', 'This invite link has been used the maximum number of times.');
-      if (existing) await tx.update(s.groupMembers).set({ status: 'active', role: 'member' }).where(and(eq(s.groupMembers.groupId, circle.id), eq(s.groupMembers.userId, a.userId)));
-      else await tx.insert(s.groupMembers).values({ groupId: circle.id, userId: a.userId, role: 'member', status: 'active' });
       await track(tx, a.userId, 'circle_invite_accepted', {});
       await recordFirstAction(tx, a.userId, 'circle');
       return true;
     });
+    if (!joined) return { circleId: circle.id, joined };
     const me = (await displayNames(ctx.db, [a.userId])).get(a.userId);
     if (inv.createdBy !== a.userId) await notify(ctx, ctx.db, { userId: inv.createdBy, category: 'circles', title: `${me?.displayName ?? 'Someone'} joined ${circle.name}`, link: `/circles/${circle.id}`, dedupeKey: `circle-join:${circle.id}:${a.userId}` });
     await evaluateReferral(ctx, ctx.db, a.userId);

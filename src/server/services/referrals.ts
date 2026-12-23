@@ -82,8 +82,8 @@ export async function evaluateReferral(ctx: Ctx, db: Executor, referredId: strin
   const [referred] = await db.select().from(s.users).where(eq(s.users.id, referredId));
   const [referrer] = await db.select().from(s.users).where(eq(s.users.id, ref.referrerId));
   if (!referred || !referrer) return 'none';
-  const decide = async (status: 'approved' | 'rejected' | 'pending', reason: string, points = 0) => {
-    await db.update(s.referrals).set({ status, decisionReason: reason, decidedAt: status === 'pending' ? null : new Date(), rewardPoints: points }).where(eq(s.referrals.id, ref.id));
+  const decide = async (status: 'approved' | 'rejected' | 'pending', reason: string, points = 0, ex: Executor = db) => {
+    await ex.update(s.referrals).set({ status, decisionReason: reason, decidedAt: status === 'pending' ? null : new Date(), rewardPoints: points }).where(eq(s.referrals.id, ref.id));
   };
   if (referrer.id === referred.id || canonicalEmail(referrer.email) === canonicalEmail(referred.email)) {
     await decide('rejected', 'Self-referral');
@@ -101,14 +101,21 @@ export async function evaluateReferral(ctx: Ctx, db: Executor, referredId: strin
   const [birth] = await db.select({ id: s.birthProfiles.id }).from(s.birthProfiles).where(eq(s.birthProfiles.userId, referredId)).limit(1);
   if (!assessment && !birth) return 'pending';
   if (!(await hasSocialAction(db, referredId, referred.createdAt))) return 'pending';
-  const cap = await monthlyCap(db);
-  if ((await approvedThisMonth(db, referrer.id)) >= cap) {
-    await decide('pending', `${HELD_BY_CAP} reached; it will be reviewed next month`);
+  return db.transaction(async (tx) => {
+  // One decision at a time per referrer: friends who become active together are counted against the cap one by one.
+  // ("no key update" does not block unrelated rows that merely point at this member.)
+  await tx.select({ id: s.users.id }).from(s.users).where(eq(s.users.id, referrer.id)).for('no key update');
+  const [current] = await tx.select({ status: s.referrals.status }).from(s.referrals).where(eq(s.referrals.id, ref.id));
+  if (current?.status !== 'pending') return (current?.status ?? 'none') as 'approved' | 'rejected' | 'none';
+  const cap = await monthlyCap(tx);
+  if ((await approvedThisMonth(tx, referrer.id)) >= cap) {
+    await decide('pending', `${HELD_BY_CAP} reached; it will be reviewed next month`, 0, tx);
     return 'pending';
   }
-  const points = await awardXp(ctx, db, referrer.id, 'referral_activated', { sourceId: referredId });
-  await decide('approved', 'Activated: verified, identity discovered and first social action', points || XP_RULES.referral_activated.amount);
-  await track(db, referrer.id, 'referral_approved', {});
-  await notify(ctx, db, { userId: referrer.id, category: 'system', title: 'A friend you invited joined in', body: `You earned ${XP_RULES.referral_activated.amount} points.`, link: '/invite', dedupeKey: `referral:${referredId}` });
+  const points = await awardXp(ctx, tx, referrer.id, 'referral_activated', { sourceId: referredId });
+  await decide('approved', 'Activated: verified, identity discovered and first social action', points || XP_RULES.referral_activated.amount, tx);
+  await track(tx, referrer.id, 'referral_approved', {});
+  await notify(ctx, tx, { userId: referrer.id, category: 'system', title: 'A friend you invited joined in', body: `You earned ${XP_RULES.referral_activated.amount} points.`, link: '/invite', dedupeKey: `referral:${referredId}` });
   return 'approved';
+  });
 }

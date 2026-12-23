@@ -28,12 +28,14 @@ export const circleInvites = pgTable('circle_invites', {
   circleId: uuid('circle_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
   tokenHash: text('token_hash').notNull(),
+  /** Hash of the short code a friend can type when they installed the app after opening the link. */
+  codeHash: text('code_hash'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   maxUses: integer('max_uses').notNull(),
   uses: integer('uses').notNull().default(0),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex('circle_invites_token_uq').on(t.tokenHash), index('circle_invites_circle_idx').on(t.circleId)]);
+}, (t) => [uniqueIndex('circle_invites_token_uq').on(t.tokenHash), uniqueIndex('circle_invites_code_uq').on(t.codeHash), index('circle_invites_circle_idx').on(t.circleId)]);
 
 /* ---------------- Play: turn-based game engine ---------------- */
 

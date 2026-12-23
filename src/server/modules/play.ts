@@ -127,6 +127,20 @@ async function closeRound(ctx: Ctx, tx: Executor, sessionId: string): Promise<Se
   return row;
 }
 
+/** Locks a session row for the rest of the transaction, so joins, starts, leaves and moves happen one at a time. */
+async function lockSession(tx: Executor, id: string): Promise<SessionRow> {
+  const [row] = await tx.select().from(s.gameSessions).where(eq(s.gameSessions.id, id)).for('update');
+  if (!row) throw notFound('Game');
+  return row;
+}
+
+/** Counts live games under a lock on the circle, so two people opening games together cannot pass the limit. */
+async function requireRoomForGame(tx: Executor, circleId: string) {
+  await tx.select({ id: s.groups.id }).from(s.groups).where(eq(s.groups.id, circleId)).for('no key update');
+  const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.gameSessions).where(and(eq(s.gameSessions.circleId, circleId), inArray(s.gameSessions.status, ['lobby', 'active'])));
+  if (n >= MAX_LIVE_SESSIONS_PER_CIRCLE) throw badRequest('This circle already has five games in progress. Finish one first.');
+}
+
 async function afterCompletion(ctx: Ctx, sess: SessionRow) {
   if (sess.status !== 'completed') return;
   if (sess.circleId) await checkCircleActivation(ctx, ctx.db, sess.circleId);
@@ -193,10 +207,9 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const def = GAME_BY_KEY[body.gameKey];
     if (body.circleId) {
       if (!(await circleMembership(ctx.db, body.circleId, a.userId))) throw notFound('Circle');
-      const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.gameSessions).where(and(eq(s.gameSessions.circleId, body.circleId), inArray(s.gameSessions.status, ['lobby', 'active'])));
-      if (n >= MAX_LIVE_SESSIONS_PER_CIRCLE) throw badRequest('This circle already has five games in progress. Finish one first.');
     } else if (def.minPlayers > 1) throw badRequest(`${def.name} is played with a circle.`);
     const sess = await ctx.db.transaction(async (tx) => {
+      if (body.circleId) await requireRoomForGame(tx, body.circleId);
       const [row] = await tx.insert(s.gameSessions).values({ gameKey: def.key, gameVersion: def.version, circleId: body.circleId ?? null, hostId: a.userId, state: {} }).returning();
       await tx.insert(s.gameParticipants).values({ sessionId: row.id, userId: a.userId, allowReuse: body.allowReuse, shareIdentity: body.shareIdentity });
       return row;
@@ -213,34 +226,38 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const a = requireAuth(req);
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
     const consents = parse(Consents, req.body ?? {});
-    const { sess, me, circleOk } = await loadSession(ctx, id, a.userId);
+    const { sess, circleOk } = await loadSession(ctx, id, a.userId);
     if (!circleOk) throw notFound('Game');
-    if (sess.status !== 'lobby') throw badRequest('This game has already started.');
-    if (me && !me.leftAt) {
-      await ctx.db.update(s.gameParticipants).set(consents).where(and(eq(s.gameParticipants.sessionId, id), eq(s.gameParticipants.userId, a.userId)));
-      return { ok: true };
-    }
     const def = GAME_BY_KEY[sess.gameKey];
-    const players = await activeParticipants(ctx.db, id);
-    if (players.length >= def.maxPlayers) throw badRequest(`${def.name} allows up to ${def.maxPlayers} players.`);
-    await ctx.db.insert(s.gameParticipants).values({ sessionId: id, userId: a.userId, ...consents }).onConflictDoUpdate({ target: [s.gameParticipants.sessionId, s.gameParticipants.userId], set: { ...consents, leftAt: null } });
-    await ctx.db.update(s.gameSessions).set({ updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
+    await ctx.db.transaction(async (tx) => {
+      // Seats are counted and taken under the session lock: two people can never take the last one, and nobody can
+      // slip in between the host pressing Start and the game taking its list of players.
+      const locked = await lockSession(tx, id);
+      if (locked.status !== 'lobby') throw badRequest('This game has already started.');
+      const players = await activeParticipants(tx, id);
+      if (!players.some((p) => p.userId === a.userId) && players.length >= def.maxPlayers) throw badRequest(`${def.name} allows up to ${def.maxPlayers} players.`);
+      await tx.insert(s.gameParticipants).values({ sessionId: id, userId: a.userId, ...consents }).onConflictDoUpdate({ target: [s.gameParticipants.sessionId, s.gameParticipants.userId], set: { ...consents, leftAt: null } });
+      await tx.update(s.gameSessions).set({ updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
+    });
     return { ok: true };
   });
 
   app.post('/api/v1/play/sessions/:id/leave', async (req) => {
     const a = requireAuth(req);
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
-    const { sess, me } = await loadSession(ctx, id, a.userId);
+    const { me } = await loadSession(ctx, id, a.userId);
     if (!me || me.leftAt) throw badRequest('You are not in this game.');
-    if (sess.status === 'lobby') {
-      if (sess.hostId === a.userId) await ctx.db.update(s.gameSessions).set({ status: 'abandoned', updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
-      else await ctx.db.delete(s.gameParticipants).where(and(eq(s.gameParticipants.sessionId, id), eq(s.gameParticipants.userId, a.userId)));
-    } else {
+    {
       const after = await ctx.db.transaction(async (tx) => {
-        const [locked] = await tx.select().from(s.gameSessions).where(eq(s.gameSessions.id, id)).for('update');
+        const locked = await lockSession(tx, id);
+        if (locked.status === 'lobby') {
+          if (locked.hostId !== a.userId) await tx.delete(s.gameParticipants).where(and(eq(s.gameParticipants.sessionId, id), eq(s.gameParticipants.userId, a.userId)));
+          await tx.update(s.gameSessions).set({ ...(locked.hostId === a.userId ? { status: 'abandoned' } : {}), updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
+          return null;
+        }
         await tx.update(s.gameParticipants).set({ leftAt: new Date() }).where(and(eq(s.gameParticipants.sessionId, id), eq(s.gameParticipants.userId, a.userId)));
         if (locked.status !== 'active') return null;
+        await tx.update(s.gameSessions).set({ updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
         const left = await activeParticipants(tx, id);
         if (!left.length) {
           await tx.update(s.gameSessions).set({ status: 'abandoned', updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
@@ -265,21 +282,26 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     if (sess.hostId !== a.userId) throw forbidden('Only the host can start the game.');
     if (sess.status !== 'lobby') throw badRequest('This game has already started.');
     const def = GAME_BY_KEY[sess.gameKey];
-    const players = await activeParticipants(ctx.db, id);
+    const players = await ctx.db.transaction(async (tx) => {
+    const locked = await lockSession(tx, id);
+    if (locked.status !== 'lobby') throw badRequest('This game has already started.');
+    if (locked.hostId !== a.userId) throw forbidden('Only the host can start the game.');
+    const players = await activeParticipants(tx, id);
     if (players.length < def.minPlayers) throw badRequest(`${def.name} needs at least ${def.minPlayers} players.`);
-    const names = await displayNames(ctx.db, players.map((p) => p.userId));
-    const personas = await latestPersonas(ctx.db, players.filter((p) => p.shareIdentity).map((p) => p.userId));
+    const names = await displayNames(tx, players.map((p) => p.userId));
+    const personas = await latestPersonas(tx, players.filter((p) => p.shareIdentity).map((p) => p.userId));
     const snapshot: Participant[] = players.map((p) => ({ userId: p.userId, name: names.get(p.userId)?.displayName ?? 'Player', shareIdentity: p.shareIdentity, archetype: p.shareIdentity ? personas.get(p.userId)?.key ?? null : null, scores: p.shareIdentity ? personas.get(p.userId)?.scores ?? null : null }));
-    const memories = sess.gameKey === 'memory_lane' && sess.circleId ? await circleMemories(ctx.db, sess.circleId) : [];
+    const memories = sess.gameKey === 'memory_lane' && sess.circleId ? await circleMemories(tx, sess.circleId) : [];
     const state: SessionState = { rounds: [], players: snapshot, reveals: {} };
     try {
-      state.rounds = def.plan(contextFor(sess, state, memories, await recentPromptIds(ctx.db, sess)));
+      state.rounds = def.plan(contextFor(sess, state, memories, await recentPromptIds(tx, sess)));
     } catch (e) {
       if (e instanceof GameError) throw badRequest(e.message);
       throw e;
     }
-    const started = await ctx.db.update(s.gameSessions).set({ status: 'active', roundIndex: 0, state, updatedAt: new Date() }).where(and(eq(s.gameSessions.id, id), eq(s.gameSessions.status, 'lobby'))).returning({ id: s.gameSessions.id });
-    if (!started.length) throw badRequest('This game has already started.');
+    await tx.update(s.gameSessions).set({ status: 'active', roundIndex: 0, state, updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
+    return players;
+    });
     await track(ctx.db, a.userId, 'game_started', { game: sess.gameKey, players: players.length });
     for (const p of players) if (p.userId !== a.userId) await notify(ctx, ctx.db, { userId: p.userId, category: 'games', title: `${def.name} has started`, link: `/play/${id}`, dedupeKey: `game-start:${id}` });
     return { ok: true };
@@ -338,14 +360,22 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const def = GAME_BY_KEY[sess.gameKey];
     if (sess.circleId) {
       if (!(await circleMembership(ctx.db, sess.circleId, a.userId))) throw notFound('Circle');
-      const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.gameSessions).where(and(eq(s.gameSessions.circleId, sess.circleId), inArray(s.gameSessions.status, ['lobby', 'active'])));
-      if (n >= MAX_LIVE_SESSIONS_PER_CIRCLE) throw badRequest('This circle already has five games in progress. Finish one first.');
     }
-    const next = await ctx.db.transaction(async (tx) => {
+    const { next, reused } = await ctx.db.transaction(async (tx) => {
+      // Two players asking at the same moment meet in one lobby instead of opening two.
+      await lockSession(tx, sess.id);
+      const [open] = await tx.select().from(s.gameSessions).where(and(eq(s.gameSessions.status, 'lobby'), sess.circleId ? eq(s.gameSessions.circleId, sess.circleId) : eq(s.gameSessions.hostId, a.userId), sql`${s.gameSessions.state}->>'rematchOf' = ${sess.id}`)).for('update').limit(1);
+      if (open && (await activeParticipants(tx, open.id)).length < def.maxPlayers) {
+        await tx.insert(s.gameParticipants).values({ sessionId: open.id, userId: a.userId, allowReuse: me.allowReuse, shareIdentity: me.shareIdentity }).onConflictDoUpdate({ target: [s.gameParticipants.sessionId, s.gameParticipants.userId], set: { leftAt: null } });
+        await tx.update(s.gameSessions).set({ updatedAt: new Date() }).where(eq(s.gameSessions.id, open.id));
+        return { next: open, reused: true };
+      }
+      if (sess.circleId) await requireRoomForGame(tx, sess.circleId);
       const [row] = await tx.insert(s.gameSessions).values({ gameKey: def.key, gameVersion: def.version, circleId: sess.circleId, hostId: a.userId, state: { rematchOf: sess.id } }).returning();
       await tx.insert(s.gameParticipants).values({ sessionId: row.id, userId: a.userId, allowReuse: me.allowReuse, shareIdentity: me.shareIdentity });
-      return row;
+      return { next: row, reused: false };
     });
+    if (reused) return { session: { id: next.id }, invited: 0 };
     const host = (await displayNames(ctx.db, [a.userId])).get(a.userId);
     const others = (await ctx.db.select({ u: s.gameParticipants.userId }).from(s.gameParticipants).where(eq(s.gameParticipants.sessionId, sess.id))).map((r) => r.u).filter((u) => u !== a.userId);
     for (const u of others) {
@@ -363,8 +393,14 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     const { sess } = await loadSession(ctx, id, a.userId);
     const round = (sess.state as SessionState).rounds?.[sess.roundIndex];
     if (sess.status !== 'active' || !round || round.kind !== 'submit') throw badRequest('Only an open writing round can be withdrawn from.');
-    const res = await ctx.db.update(s.gameSubmissions).set({ withdrawnAt: new Date() }).where(and(eq(s.gameSubmissions.sessionId, id), eq(s.gameSubmissions.roundIndex, sess.roundIndex), eq(s.gameSubmissions.userId, a.userId), isNull(s.gameSubmissions.withdrawnAt))).returning();
-    if (!res.length) throw notFound('Submission');
+    await ctx.db.transaction(async (tx) => {
+      // Under the lock, so a line can never be withdrawn from a round that has just been revealed.
+      const locked = await lockSession(tx, id);
+      if (locked.status !== 'active' || locked.roundIndex !== sess.roundIndex) throw conflict('That round just closed.');
+      const res = await tx.update(s.gameSubmissions).set({ withdrawnAt: new Date() }).where(and(eq(s.gameSubmissions.sessionId, id), eq(s.gameSubmissions.roundIndex, sess.roundIndex), eq(s.gameSubmissions.userId, a.userId), isNull(s.gameSubmissions.withdrawnAt))).returning();
+      if (!res.length) throw notFound('Submission');
+      await tx.update(s.gameSessions).set({ updatedAt: new Date() }).where(eq(s.gameSessions.id, id));
+    });
     return { ok: true };
   });
 
@@ -376,12 +412,11 @@ export async function playRoutes(app: FastifyInstance, ctx: Ctx) {
     if (sess.hostId !== a.userId) throw forbidden('Only the host can move the game on.');
     if (sess.status !== 'active') throw badRequest('This game is not in progress.');
     const round = (sess.state as SessionState).rounds[sess.roundIndex];
-    const subs = await roundSubs(ctx.db, id, sess.roundIndex);
     if (round.kind === 'resolve') throw badRequest('Record the real outcome to finish this game.');
-    if (!subs.length && round.kind !== 'turn') throw badRequest('Wait for at least one answer before moving on.');
     const result = await ctx.db.transaction(async (tx) => {
-      const [locked] = await tx.select().from(s.gameSessions).where(eq(s.gameSessions.id, id)).for('update');
-      if (locked.roundIndex !== sess.roundIndex) return locked;
+      const locked = await lockSession(tx, id);
+      if (locked.status !== 'active' || locked.roundIndex !== sess.roundIndex) return locked;
+      if (round.kind !== 'turn' && !(await roundSubs(tx, id, sess.roundIndex)).length) throw badRequest('Wait for at least one answer before moving on.');
       return closeRound(ctx, tx, id);
     });
     await afterCompletion(ctx, result);

@@ -11,7 +11,8 @@ import type { AppConfig } from './config';
 import { integrationStatus } from './config';
 import { openDatabase, type DbHandle } from './db/client';
 import type { Ctx } from './lib/context';
-import { CSRF_COOKIE, SESSION_COOKIE, resolveSession } from './lib/auth';
+import { CSRF_COOKIE, SESSION_COOKIE, bearerToken, resolveSession } from './lib/auth';
+import { registerIdempotency } from './lib/idempotency';
 import { randomToken, safeEqual } from './lib/crypto';
 import { AppError, errorPayload } from './lib/http';
 import { registerModules } from './modules';
@@ -40,7 +41,7 @@ export function logError(err: Error & { code?: unknown; cause?: unknown }): { ty
 /** Request addresses as logged: one-time links (email, invite, gift tokens) and typed searches never reach the logs. */
 export function logUrl(url: string): string {
   const [path, query] = url.split('?', 2);
-  const safe = path.replace(/\/(c\/join|org\/join|membership\/join|weddings\/join|circle-invites|org-invites|gifts\/claim|by-token|link|rsvp|invite|family\/accept|accept)\/[A-Za-z0-9_-]{12,}/g, '/$1/[redacted]');
+  const safe = path.replace(/\/(c\/join|org\/join|membership\/join|weddings\/join|circle-invites|org-invites|gifts\/claim|by-token|link|rsvp|invite|family\/accept|accept)\/[A-Za-z0-9_-]{10,}/g, '/$1/[redacted]');
   if (!query) return safe;
   return `${safe}?${query.replace(/(^|&)(token|code|q|email|to)=[^&]*/gi, '$1$2=[redacted]')}`;
 }
@@ -103,6 +104,11 @@ export async function buildApp(config: AppConfig, opts: { dbHandle?: DbHandle; l
   });
 
   app.decorateRequest('auth', null);
+  /** Server-side module enforcement: a disabled module's API does not exist for clients. */
+  const enforceModule = async (req: FastifyRequest) => {
+    const mod = moduleForApiPath(req.url);
+    if (mod && !(await moduleEnabled(ctx.db, mod.key, req.auth?.userId ?? null))) throw new AppError(404, 'module_disabled', 'This part of Nakshatra is not available.');
+  };
   // Request timing by route pattern (shown in Admin → Performance).
   app.addHook('onResponse', async (req, reply) => {
     recordRequest(req.routeOptions?.url ?? (req.url.startsWith('/api/') ? 'api:unmatched' : 'static'), reply.elapsedTime, reply.statusCode);
@@ -111,6 +117,16 @@ export async function buildApp(config: AppConfig, opts: { dbHandle?: DbHandle; l
     if (req.url.includes('%00')) throw new AppError(400, 'bad_request', 'That address is not valid.');
     // Personal data never belongs in a browser or shared cache; routes serving cacheable files set their own header.
     if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+    // The mobile app signs in with "Authorization: Bearer". Browsers never attach that header by themselves, so such a
+    // request cannot be forged from another site and needs no CSRF token — but only while no session cookie is present.
+    const bearer = req.url.startsWith('/api/') ? bearerToken(req) : null;
+    if (bearer && !req.cookies[SESSION_COOKIE]) {
+      req.auth = await resolveSession(ctx.db, bearer, 'app');
+      if (!req.auth) throw new AppError(401, 'invalid_token', 'You have been signed out. Sign in again to continue.');
+      return enforceModule(req);
+    }
+    // Two identities in one request: never guess which one was meant.
+    if (bearer) throw new AppError(400, 'mixed_credentials', 'Send either a session cookie or a bearer token, not both.');
     // Double-submit CSRF: every client gets a random CSRF cookie; unsafe API calls must echo it in a header.
     let csrf = req.cookies[CSRF_COOKIE];
     if (!csrf) {
@@ -128,10 +144,9 @@ export async function buildApp(config: AppConfig, opts: { dbHandle?: DbHandle; l
     // Sessions are resolved only for API calls; static files and uploads never need them.
     if (!req.url.startsWith('/api/')) return;
     req.auth = await resolveSession(ctx.db, req.cookies[SESSION_COOKIE]);
-    // Server-side module enforcement: a disabled module's API does not exist for clients.
-    const mod = moduleForApiPath(req.url);
-    if (mod && !(await moduleEnabled(ctx.db, mod.key, req.auth?.userId ?? null))) throw new AppError(404, 'module_disabled', 'This part of Nakshatra is not available.');
+    await enforceModule(req);
   });
+  registerIdempotency(app, ctx);
 
   app.setErrorHandler((err, req, reply) => {
     const { status, body } = errorPayload(err);

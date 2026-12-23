@@ -41,7 +41,15 @@ export const sessions = pgTable('sessions', {
   ip: text('ip'),
   userAgent: text('user_agent'),
   mfaPassed: boolean('mfa_passed').notNull().default(false),
-}, (t) => [uniqueIndex('sessions_token_uq').on(t.tokenHash), index('sessions_user_idx').on(t.userId)]);
+  /** web (cookie) | app (bearer token). A token issued for one is never accepted as the other. */
+  client: text('client').notNull().default('web'),
+  /** Phone model as the app reports it, shown in the member's own list of sessions. */
+  deviceName: text('device_name'),
+  /** App tokens rotate. The old token keeps working until the new one is first used, so a lost reply never signs anyone out. */
+  previousTokenHash: text('previous_token_hash'),
+  previousExpiresAt: timestamp('previous_expires_at', { withTimezone: true }),
+  rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+}, (t) => [uniqueIndex('sessions_token_uq').on(t.tokenHash), index('sessions_user_idx').on(t.userId), index('sessions_previous_token_idx').on(t.previousTokenHash)]);
 
 export const authTokens = pgTable('auth_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),

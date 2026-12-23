@@ -78,6 +78,15 @@ const schema = z.object({
   /** Video consultation provider; unset = video unavailable (shown as such in UI). */
   VIDEO_PROVIDER: z.enum(['none']).default('none'),
   PUSH_PROVIDER: z.enum(['none']).default('none'),
+  /** Mobile app: versions below the minimum are asked to update before they can continue. */
+  APP_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
+  APP_LATEST_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('1.0.0'),
+  /** Public contacts, shown in the app, on the web and in the store listing. Unset = "not published yet". */
+  SUPPORT_EMAIL: z.email().optional(),
+  SAFETY_EMAIL: z.email().optional(),
+  GRIEVANCE_OFFICER: z.string().max(200).optional(),
+  /** SHA-256 fingerprints of the certificates that sign the Android app, comma-separated (Play Console → App integrity). */
+  ANDROID_CERT_SHA256: z.string().regex(/^\s*([0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){31})(\s*,\s*[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){31})*\s*$/, 'SHA-256 fingerprints like AA:BB:…').optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   SEED_DEMO_DATA: z.enum(['true', 'false']).default('true'),
   /** Number of trusted reverse-proxy hops (e.g. 1 behind Nginx/ALB) so client IPs are correct for rate limits and audit logs. 0 = direct. */

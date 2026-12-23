@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import type { DB } from '../db/client';
 import { sessions, userRoles, users } from '../db/schema';
 import { sha256 } from './crypto';
@@ -9,6 +9,14 @@ import { AppError, forbidden, unauthorized } from './http';
 export const SESSION_COOKIE = 'nk_session';
 export const CSRF_COOKIE = 'nk_csrf';
 export const SESSION_DAYS = 30;
+/** App tokens carry a prefix so they are recognisable to secret scanners and never confused with a web session. */
+export const APP_TOKEN_PREFIX = 'nka_';
+/** The app asks for a new token once the current one is this old. */
+export const APP_TOKEN_ROTATE_DAYS = 7;
+/** After the new token is first used, requests already on their way with the old one still finish. */
+const ROTATION_OVERLAP_MS = 60_000;
+
+export type SessionClient = 'web' | 'app';
 
 export type Role = 'admin' | 'moderator' | 'support' | 'expert' | 'creator' | 'vendor' | 'seller';
 
@@ -20,6 +28,7 @@ export interface AuthInfo {
   email: string;
   emailVerified: boolean;
   mfaPending: boolean;
+  client: SessionClient;
 }
 
 declare module 'fastify' {
@@ -28,15 +37,31 @@ declare module 'fastify' {
   }
 }
 
-export async function resolveSession(db: DB, token: string | undefined): Promise<AuthInfo | null> {
+/** The bearer token of a request, or null when there is no bearer header. */
+export function bearerToken(req: FastifyRequest): string | null {
+  const m = /^Bearer +(\S+)$/i.exec(String(req.headers.authorization ?? '').trim());
+  return m ? m[1] : null;
+}
+
+export async function resolveSession(db: DB, token: string | undefined, client: SessionClient = 'web'): Promise<AuthInfo | null> {
   if (!token) return null;
+  const hash = sha256(token);
+  const now = new Date();
   const rows = await db
     .select({ s: sessions, u: users })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.tokenHash, sha256(token)), isNull(sessions.revokedAt), gt(sessions.expiresAt, new Date())));
+    .where(and(
+      // A cookie value is never accepted as a bearer token, nor the other way round.
+      eq(sessions.client, client), isNull(sessions.revokedAt), gt(sessions.expiresAt, now),
+      client === 'app' ? or(eq(sessions.tokenHash, hash), and(eq(sessions.previousTokenHash, hash), gt(sessions.previousExpiresAt, now))) : eq(sessions.tokenHash, hash),
+    ));
   const row = rows[0];
   if (!row || row.u.status === 'deleted') return null;
+  // First use of a rotated token proves it arrived, so the old one ends (after requests in flight finish).
+  if (row.s.previousTokenHash && row.s.tokenHash === hash && row.s.previousExpiresAt && row.s.previousExpiresAt.getTime() > now.getTime() + ROTATION_OVERLAP_MS) {
+    await db.update(sessions).set({ previousExpiresAt: new Date(now.getTime() + ROTATION_OVERLAP_MS) }).where(and(eq(sessions.id, row.s.id), eq(sessions.tokenHash, hash)));
+  }
   const roles = await db.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, row.u.id));
   // Touch last-seen at most every 10 minutes.
   if (Date.now() - row.s.lastSeenAt.getTime() > 600000) {
@@ -52,6 +77,7 @@ export async function resolveSession(db: DB, token: string | undefined): Promise
     email: row.u.email,
     emailVerified: Boolean(row.u.emailVerifiedAt),
     mfaPending: row.u.mfaEnabled && !row.s.mfaPassed,
+    client,
   };
 }
 

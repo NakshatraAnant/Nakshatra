@@ -16,3 +16,4 @@ export * from './orgs';
 export * from './market';
 export * from './journal';
 export * from './yearReview';
+export * from './mobile';

@@ -225,6 +225,13 @@
       "when": 1795979819430,
       "tag": "0031_scheduler_leases",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798018432710,
+      "tag": "0032_mobile_foundation",
+      "breakpoints": true
     }
   ]
 }
