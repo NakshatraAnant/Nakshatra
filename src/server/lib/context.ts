@@ -1,7 +1,8 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { AppConfig } from '../config';
 import type { DB, Executor } from '../db/client';
-import { analyticsEvents, auditLogs } from '../db/schema';
+import { and, desc, eq } from 'drizzle-orm';
+import { analyticsEvents, auditLogs, consentRecords, sessions } from '../db/schema';
 
 export interface Ctx {
   db: DB;
@@ -132,7 +133,19 @@ export const EVENT_TAXONOMY: Record<string, { meaningful: boolean; description: 
 /** Events a browser may report itself (POST /api/v1/discover/events). Everything else is recorded by the server. */
 export const CLIENT_EVENTS = ['landing_viewed', 'cosmic_id_card_downloaded', 'cosmic_id_preview_signup_clicked', 'assessment_started', 'result_viewed', 'share_card_created', 'preview_signup_clicked', 'offer_viewed', 'intro_viewed', 'intro_skipped', 'intro_completed', 'reveal_completed', 'identity_studio_opened'] as const;
 
+/**
+ * Usage counting is a choice. A "no" is always respected, and anyone who uses the Android app is asked first:
+ * the app says counting is off until they turn it on.
+ */
+async function mayCount(db: Executor, userId: string): Promise<boolean> {
+  const [answer] = await db.select({ granted: consentRecords.granted }).from(consentRecords).where(and(eq(consentRecords.userId, userId), eq(consentRecords.purpose, 'analytics'))).orderBy(desc(consentRecords.createdAt)).limit(1);
+  if (answer) return answer.granted;
+  const [phone] = await db.select({ id: sessions.id }).from(sessions).where(and(eq(sessions.userId, userId), eq(sessions.client, 'app'))).limit(1);
+  return !phone;
+}
+
 export async function track(db: Executor, userId: string | null, name: keyof typeof EVENT_TAXONOMY, props: Record<string, unknown> = {}) {
+  if (userId && !(await mayCount(db, userId))) return;
   const def = EVENT_TAXONOMY[name];
   await db.insert(analyticsEvents).values({ userId, name, props: sanitizeProps(props), meaningful: def?.meaningful ?? false });
 }

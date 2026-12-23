@@ -39,6 +39,14 @@
 20. **A tapped notification is tested by starting the app the way Android does**, with the message's data. Delivery by Google itself needs the owner's Firebase project.
 21. **Pictures for review** are put on this branch as contact sheets, only when a commit message contains [screenshots].
 22. **A suspended member sees one screen** with the reason, an appeal, their data and sign-out.
+23. **Security advisories in packages (23 December 2026).** The server's packages had 1 critical and 1 high; all were updated and none remain. The app's list still shows 15 high and 4 moderate, which come from four packages, and none of that code runs on a phone:
+    - `css-select` with `css-what` and `domutils`, through `react-native-svg`: used only for reading SVG files with style sheets. The app draws its own shapes and never loads an SVG file.
+    - `plist`, through Expo's iOS project tools, and `minimatch`, through Expo's build tools: they run only while building, on our own files.
+    npm's only "fix" is to go back to versions that are years old. Look again with each Expo update.
+24. **Crash reports are stored without an account id**, on the web too.
+25. **Sales listing, legal text and form answers** live in `store/`. The legal text is copied from the website's pages.
+26. **Usage counting now follows the person's choice.** The setting existed, but the server ignored it. A "no" is respected everywhere, and members who use the app are not counted until they say yes. Website-only members are counted as before, because the website never asked them; ask the lawyer whether it should.
+27. **In a shared game, two people who blocked each other appear as "Player" to each other.** Scores stay, names do not.
 
 ## Where documents and code disagree
 

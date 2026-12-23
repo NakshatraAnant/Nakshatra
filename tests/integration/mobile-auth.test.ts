@@ -247,6 +247,24 @@ describe('mobile configuration and changes', () => {
     for (const path of ['play/sessions', 'journal', `users/${m.userId}/posts`]) expect(await m.c.get(`/api/v1/${path}?cursor=${rows[0].id}`)).toMatchObject({ nextCursor: null });
   });
 
+  it('counts what an app member uses only after they say yes, and stops when they say no', async () => {
+    const m = await signup(t, 'Uncounted', { birth: false });
+    const phone = new Phone(t);
+    await phone.login(m.email, m.password);
+    const counted = async () => (await t.ctx.db.select().from(s.analyticsEvents).where(eq(s.analyticsEvents.userId, m.userId))).length;
+    const before = await counted();
+    const post = (n: number) => phone.req('POST', '/api/v1/posts', { kind: 'thought', body: `counted ${n}`, visibility: 'public' });
+    expect((await post(1)).status).toBe(200);
+    expect(await counted()).toBe(before);
+    await phone.req('POST', '/api/v1/consents', { purpose: 'analytics', granted: true });
+    await post(2);
+    const after = await counted();
+    expect(after).toBeGreaterThan(before);
+    await phone.req('POST', '/api/v1/consents', { purpose: 'analytics', granted: false });
+    await post(3);
+    expect(await counted()).toBe(after);
+  });
+
   it('keeps the feed still while someone scrolls', async () => {
     const m = await signup(t, 'Scroller', { birth: false });
     const post = (n: number) => m.c.post('/api/v1/posts', { kind: 'thought', body: `scroll ${n}`, visibility: 'followers' });

@@ -67,6 +67,8 @@ The database holds everything except photos and voice notes. The bucket needs it
 SOURCE_URL="$DATABASE_URL" RESTORE_URL="postgres://…/empty_database" bash scripts/backup-drill.sh
 ```
 
+**Use dump tools of the same major version as the database.** Version 17 tools against a version 16 database fail on restore (seen in our own test), and older tools refuse to run. Without matching tools installed, use the database's own image: `docker run --rm --network host -e SOURCE_URL -e RESTORE_URL -v "$PWD/scripts:/scripts:ro" postgres:16 bash /scripts/backup-drill.sh`
+
 A backup is only useful with `APP_SECRET` and `FIELD_ENCRYPTION_KEYS`. Keep all three, in different places.
 
 ## Watching it

@@ -4,6 +4,12 @@
 set -euo pipefail
 : "${SOURCE_URL:?}" "${RESTORE_URL:?}"
 [ "$SOURCE_URL" != "$RESTORE_URL" ] || { echo "SOURCE_URL and RESTORE_URL must differ."; exit 1; }
+# An older tool refuses a newer server, and a newer tool writes settings that an older server does not know.
+tool=$(pg_dump --version | grep -oE '[0-9]+' | head -1)
+for url in "$SOURCE_URL" "$RESTORE_URL"; do
+  server=$(( $(psql "$url" -Atc 'show server_version_num') / 10000 ))
+  [ "$tool" = "$server" ] || { echo "pg_dump is version $tool but the database is version $server. Use matching tools, for example the postgres:$server image."; exit 1; }
+done
 file=${BACKUP_FILE:-$(mktemp -d)/nakshatra.dump}
 used=$(psql "$RESTORE_URL" -Atc "select count(*) from pg_stat_user_tables")
 [ "$used" = 0 ] || { echo "The restore database already has $used tables. Use an empty one."; exit 1; }

@@ -140,13 +140,13 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
         userId: u.id, category, inApp: true, email: ['security', 'orders', 'bookings'].includes(category),
       })));
       if (referrer) await tx.insert(s.referrals).values({ referrerId: referrer, referredId: u.id, channel: 'signup' });
-      await track(tx, u.id, 'signup_completed', { referred: Boolean(referrer) });
+      await track(tx, body.client === 'app' ? null : u.id, 'signup_completed', { referred: Boolean(referrer) });
       await audit(tx, { actorId: u.id, action: 'auth.signup', targetType: 'user', targetId: u.id, ip: req.ip });
       return u.id;
     });
     if (body.shareSlug) {
       const hit = await ctx.db.update(s.identityShares).set({ signups: sql`${s.identityShares.signups} + 1` }).where(and(eq(s.identityShares.slug, body.shareSlug), isNull(s.identityShares.revokedAt))).returning({ id: s.identityShares.id });
-      if (hit.length) await track(ctx.db, userId, 'identity_share_signup', {});
+      if (hit.length) await track(ctx.db, body.client === 'app' ? null : userId, 'identity_share_signup', {});
     }
     const token = await issueEmailToken(ctx, userId, 'verify_email', 48);
     await sendEmail(ctx, ctx.db, body.email, 'Verify your Nakshatra email', `Welcome to Nakshatra.\n\nVerify your email: ${ctx.config.APP_ORIGIN}/verify-email?token=${token}\n\nThis link expires in 48 hours.`);
