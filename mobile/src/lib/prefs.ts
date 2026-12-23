@@ -14,6 +14,8 @@ export interface Prefs {
   /** Astrology on this phone. Not set: on only for people who already gave birth details. */
   astrology?: boolean;
   askedForPush?: boolean;
+  /** Just signed up here, and not yet shown the step about circles. */
+  newcomer?: boolean;
   journalLock?: boolean;
   /** Development builds only. */
   server?: string;

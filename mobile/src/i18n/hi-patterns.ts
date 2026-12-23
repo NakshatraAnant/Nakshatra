@@ -1,6 +1,7 @@
 /** Hindi for sentences built around a name or a number. `$1` is what the brackets caught; known names, such as a game's, are translated too. */
 export const HI_PATTERNS: [RegExp, string][] = [
   // Notifications
+  [/^Joined your first circle: (.+)$/, 'पहला सर्कल: “$1”'],
   [/^Your turn in (.+)$/, '“$1” में आपकी बारी है'],
   [/^(.+) opened (.+)$/, '$1 ने “$2” खोला'],
   [/^(.+) has started$/, '“$1” शुरू हो गया'],

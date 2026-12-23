@@ -51,13 +51,14 @@ const open = (r: Notifications.NotificationResponse | null) => {
 };
 
 /** Opens the right screen when a notification is tapped, also when that is what started the app. */
-export function usePushTaps(signedIn: boolean) {
+export function usePushTaps(signedIn: boolean, settled: boolean) {
+  useEffect(() => { if (signedIn && Platform.OS !== 'web') void registerPush(); }, [signedIn]);
   useEffect(() => {
-    if (!signedIn || Platform.OS === 'web') return;
-    void registerPush();
+    // Waits until the start screen has moved on to Home. Before that, its redirect would replace the screen opened here.
+    if (!signedIn || !settled || Platform.OS === 'web') return;
     const first = Notifications.getLastNotificationResponse();
     if (first) { Notifications.clearLastNotificationResponse(); open(first); }
     const sub = Notifications.addNotificationResponseReceivedListener((r) => { Notifications.clearLastNotificationResponse(); open(r); });
     return () => sub.remove();
-  }, [signedIn]);
+  }, [signedIn, settled]);
 }

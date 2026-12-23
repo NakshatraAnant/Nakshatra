@@ -36,7 +36,8 @@ function App() {
   const config = useConfig();
   const ready = state !== 'loading' && (fonts || !!fontError);
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
-  usePushTaps(state === 'in');
+  const path = usePathname();
+  usePushTaps(state === 'in', ready && path !== '/');
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }}><Loading /></View>;
   if (config && olderThan(APP_VERSION, config.app.minimumVersion)) return <UpdateNeeded id={config.app.package} />;
   const signedIn = state === 'in';

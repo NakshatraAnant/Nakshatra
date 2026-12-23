@@ -12,7 +12,7 @@ let n = 0;
 const person = (name) => new Person(name, `${name.toLowerCase()}.${stamp}${n++}@example.test`);
 const facts = [];
 function check(ok, what) { if (!ok) throw new Error(`Not true: ${what}`); facts.push(what); }
-async function until(what, test, ms = 30000) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await test(); if (v) { facts.push(what); return v; } } throw new Error(`Never happened: ${what}`); }
+async function until(what, test, ms = 30000) { for (const end = Date.now() + ms; Date.now() < end; await sleep(700)) { const v = await test(); if (v) { facts.push(what); return v; } } throw new Error(`Never happened: ${what}. On screen: ${words().slice(0, 500)}`); }
 const at = (id) => screen().find((x) => x.id === id);
 
 /** A friend on another phone: answers every round as soon as it opens. */
@@ -64,7 +64,7 @@ const JOURNEYS = {
   }],
   3: ['Two accounts play a full game, and one drops out and returns', async () => {
     const { all: [asha, kabir], circle } = await friends('Asha', 'Kabir');
-    await play('3a-open', signIn(asha, PASSWORD), tap('home-circle'), find('circle-game'), find('game-this_or_that'), tap('game-open'), see('game-screen'));
+    await play('3a-open', signIn(asha, PASSWORD), tap('tab-users'), tap('circle'), find('circle-game'), find('game-this_or_that'), tap('game-open'), see('game-screen'));
     const game = (await asha.get(`play/sessions?circleId=${circle.id}`)).sessions[0].id;
     await kabir.post(`play/sessions/${game}/join`, {});
     const other = player(kabir, game);
@@ -84,6 +84,7 @@ const JOURNEYS = {
     const text = 'I still keep the ticket from that first film.';
     await play('4a-pen-name', signIn(asha, PASSWORD), tap('profile'), tap('settings'), find('row-privacy'), type('pen-name', pen), find('pen-save'), seeText('.*Saved.*|.*saved.*'));
     adb('logcat', '-c');
+    const before = new Set((await kabir.get('notifications')).notifications.map((x) => x.id));
     openLink('nakshatra-dev:///compose?kind=thought');
     await play('4b-post', see('compose'), type('compose-body', text), find('audience-public'), find('pen-switch'), seeText(`.*${pen}.*`));
     check((at('posting-as')?.label ?? '').includes(pen), 'before sending, the screen says the post appears under the pen name');
@@ -91,7 +92,7 @@ const JOURNEYS = {
     const handle = (await asha.get('auth/me')).user.profile.handle;
     const { posts } = await until('the post reaches the other account', async () => { const f = await kabir.get('feed?limit=30'); return f.posts.some((p) => p.body === text) ? f : null; });
     const mine = posts.find((p) => p.body === text);
-    const answers = JSON.stringify([mine, await kabir.get(`posts/${mine.id}`), await kabir.get('notifications')]);
+    const answers = JSON.stringify([mine, await kabir.get(`posts/${mine.id}`), (await kabir.get('notifications')).notifications.filter((x) => !before.has(x.id))]);
     for (const secret of [asha.user.id, handle, asha.name, asha.email]) check(!answers.includes(secret), `the other account's answers never contain the writer's ${secret === asha.user.id ? 'id' : secret === handle ? 'handle' : secret === asha.name ? 'name' : 'email'}`);
     const log = adb('logcat', '-d');
     check(!log.includes(pen) && !log.includes(text) && !log.includes(asha.email), 'the phone log has no pen name, post text or email address');
@@ -101,8 +102,8 @@ const JOURNEYS = {
     await play('4e-post-screen', see('post-screen'), seeText(`.*${pen}.*`), notText('.*Ashalata.*'), see('report-post'));
   }],
   5: ['Report, block, moderator action and appeal', async () => {
-    const [asha, troll, mod] = [await person('Asha').signUp(), await person('Vikram').signUp(), await person('Mod').signUp()];
-    execFileSync('psql', [process.env.DATABASE_URL, '-qc', `insert into user_roles (user_id, role) values ('${mod.user.id}', 'moderator')`]);
+    const [asha, troll, mod, second] = [await person('Asha').signUp(), await person('Vikram').signUp(), await person('Mod').signUp(), await person('Second').signUp()];
+    execFileSync('psql', [process.env.DATABASE_URL, '-qc', `insert into user_roles (user_id, role) values ('${mod.user.id}', 'moderator'), ('${second.user.id}', 'moderator')`]);
     const { post } = await troll.post('posts', { kind: 'thought', body: 'Nobody here can take a joke, especially Asha.', visibility: 'public' });
     await play('5a-report', signIn(asha, PASSWORD));
     openLink(`nakshatra-dev:///post/${post.id}`);
@@ -117,7 +118,9 @@ const JOURNEYS = {
     await play('5d-suspended', fresh, tap('opening-skip'), tap('start-signin'), type('signin-email', troll.email), type('signin-password', PASSWORD), tap('signin-submit'), see('paused', 40000), tap('appeal'), see('decision'), find('appeal'), type('appeal-text', 'It was a joke between old friends and I have said sorry to her.'), find('appeal-send'), seeText('.*Being looked at.*'));
     const appeal = (await mod.get('admin/appeals')).appeals.find((x) => x.userId === troll.user.id || JSON.stringify(x).includes('old friends'));
     check(appeal, 'the appeal reached the moderator');
-    await mod.post(`admin/appeals/${appeal.id ?? appeal.a?.id}/decide`, { decision: 'overturned', note: 'Accepted. Please keep it kind.' });
+    const verdict = { decision: 'overturned', note: 'Accepted. Please keep it kind.' };
+    check((await mod.post(`admin/appeals/${appeal.id}/decide`, verdict).catch((e) => e.status)) === 400, 'the moderator who suspended someone cannot also judge the appeal');
+    await second.post(`admin/appeals/${appeal.id}/decide`, verdict);
     await play('5e-back', '- launchApp:\n    stopApp: true', see('home', 40000));
     facts.push('after the appeal was accepted, the account opens normally again');
   }],
@@ -138,7 +141,7 @@ const JOURNEYS = {
     const { post } = await asha.post('posts', { kind: 'thought', body: 'Words that should disappear.', visibility: 'public' });
     const kabir = await person('Kabir').signUp();
     await play('7a-export', signIn(asha, PASSWORD), tap('profile'), tap('settings'), find('row-data'), tap('export'));
-    await until('the copy of the data is offered to the phone’s share sheet', () => /\.json|nakshatra/i.test(words()) && !at('export'), 30000);
+    await until('the copy of the data is offered to the phone’s share sheet', () => /ChooserActivity|ResolverActivity/.test(adb('shell', 'dumpsys', 'activity', 'activities').split('\n').filter((l) => /ResumedActivity/.test(l)).join(' ')), 30000);
     picture('7b-share-sheet');
     adb('shell', 'input', 'keyevent', 'BACK');
     await play('7c-delete', type('delete-password', PASSWORD), find('delete-sure'), find('delete-account'), tap('confirm-yes'), see('start|opening', 40000));

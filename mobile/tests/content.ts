@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as commonGround from '../../src/shared/commonGround';
+import * as gamification from '../../src/shared/gamification';
 import * as journal from '../../src/shared/journal';
 import * as people from '../../src/shared/people';
 import * as personality from '../../src/shared/personality';
@@ -22,13 +23,15 @@ function walk(v: unknown, out: Set<string>, seen = new Set<unknown>()) {
 const src = (f: string) => readFileSync(join(__dirname, '../../src/shared', f), 'utf8');
 export function contentStrings(): string[] {
   const out = new Set<string>();
-  for (const m of [personality, engine, content, rituals, progression, journal, people, commonGround]) walk(m, out);
+  for (const m of [personality, engine, content, rituals, progression, gamification, journal, people, commonGround]) walk(m, out);
   // Words inside functions: round titles, reveal headlines, notes and starters.
   for (const f of ['play/engine.ts', 'commonGround.ts', 'personality.ts', 'rituals.ts', 'progression.ts']) {
     const text = src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     for (const m of text.matchAll(/(?:title|headline|prompt|label|detail|note|text):\s*(?:[^'`\n,]*\? )?'((?:[^'\\]|\\.)+)'(?:\s*:\s*'((?:[^'\\]|\\.)+)')?/g)) for (const s of [m[1], m[2]]) if (s && words(s)) out.add(s.replace(/\\'/g, "'"));
     if (f === 'commonGround.ts') for (const m of text.matchAll(/'((?:[^'\\]|\\.)+)'/g)) if (/ /.test(m[1]) && words(m[1])) out.add(m[1].replace(/\\'/g, "'"));
   }
+  // Notes the server adds to the identity, timeline and progress screens.
+  for (const f of ['modules/studio.ts', 'services/progression.ts']) for (const m of readFileSync(join(__dirname, '../../src/server', f), 'utf8').matchAll(/note: (?:\w+ \? null : )?'((?:[^'\\]|\\.)+)'/g)) if (!/premium track/.test(m[1])) out.add(m[1].replace(/\\'/g, "'"));
   return [...out];
 }
 

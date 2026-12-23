@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { get } from '@/api/client';
 import type { CircleRow } from '@/api/types';
 import { useT } from '@/i18n';
+import { setPrefs } from '@/lib/prefs';
 import { Btn, Card, Screen, Txt } from '@/ui/kit';
 import { Mark } from '@/ui/mark';
 
 /** Right after sign-up: one clear next step. */
 export default function First() {
   const t = useT();
+  useEffect(() => setPrefs({ newcomer: undefined }), []);
   const circles = useQuery({ queryKey: ['circles'], queryFn: () => get<{ circles: CircleRow[] }>('circles') });
   const mine = circles.data?.circles[0];
   return (

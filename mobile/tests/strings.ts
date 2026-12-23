@@ -16,7 +16,7 @@ export function screenStrings(sources: string[]): string[] {
     // const SOMETHING_TEXT = 'Words' is shown through t(error.message).
     for (const m of text.matchAll(/const [A-Z_]+_TEXT = '((?:[^'\\]|\\.)+)'/g)) out.add(unquote(m[1]));
     // const TABLE: … = { key: 'Words' } with an upper-case name, marked as shown on screen by its values.
-    for (const m of text.matchAll(/^(?:export )?const ([A-Z][A-Z_]+)\b[^=\n]*= ([{[].*)$/gm)) if (!/^(RULES|SAVED|ORBIT|STAR|ENV|ID|DISPLAY|TIMES|DAYS|HOURS|SIGNED_IN|OFFERED|ENVIRONMENTS)$/.test(m[1])) for (const v of m[2].matchAll(/'((?:[^'\\]|\\.)*)'/g)) if (/^[A-Z].*[a-z]/.test(v[1])) out.add(unquote(v[1]));
+    for (const m of text.matchAll(/^(?:export )?const ([A-Z][A-Z_]+)\b[^=\n]*= ([{[](?:.*[\]}](?: as const)?;?$|[\s\S]*?^[\]}]))/gm)) if (!/^(RULES|SIZES|P|SAVED|ORBIT|STAR|ENV|ID|DISPLAY|TIMES|DAYS|HOURS|SIGNED_IN|OFFERED|ENVIRONMENTS)$/.test(m[1])) for (const v of m[2].matchAll(/'((?:[^'\\]|\\.)*)'/g)) if (/^[A-Z].*[a-z]/.test(v[1])) out.add(unquote(v[1]));
   }
   return [...out].filter((s) => /[a-z]/i.test(s));
 }

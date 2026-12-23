@@ -30,7 +30,7 @@ export default function Verify() {
     const { invite } = prefs();
     if (state !== 'in') router.replace('/start/signin');
     else if (invite) { setPrefs({ invite: undefined }); router.replace(`/join/${invite}`); }
-    else router.replace(first || !me?.onboardingComplete ? '/start/first' : '/home');
+    else router.replace(first || prefs().newcomer || !me?.onboardingComplete ? '/start/first' : '/home');
   };
   if (token && confirm.isPending) return <Screen><Loading label={t('Checking your link')} /></Screen>;
   return (

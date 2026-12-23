@@ -5,6 +5,7 @@ import { ApiError, get, onSessionEnded, post, setToken } from '@/api/client';
 import type { AppSession, Me, MobileConfig } from '@/api/types';
 import { dropSecret, readSecret, writeSecret } from '@/lib/secure';
 import { prefs, setPrefs } from '@/lib/prefs';
+import { dropCopy } from '@/lib/copy';
 import { keepSaved, restoreSaved, wipeSaved } from './saved';
 
 const KEY = 'session';
@@ -49,13 +50,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(async () => {
     setToken(null);
     await client.cancelQueries();
+    dropCopy();
     await Promise.all([dropSecret(KEY), wipeSaved()]);
-    setPrefs({ answers: undefined, invite: undefined, journalLock: undefined, astrology: undefined, askedForPush: undefined });
+    setPrefs({ answers: undefined, invite: undefined, journalLock: undefined, astrology: undefined, askedForPush: undefined, newcomer: undefined });
     setState('out');
     client.clear();
   }, [client]);
 
   useEffect(() => {
+    dropCopy();
     onSessionEnded(() => { void clear(); });
     void (async () => {
       const raw = await readSecret(KEY);

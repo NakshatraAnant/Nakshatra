@@ -36,7 +36,7 @@ export default function SignUp() {
       const r = await post<{ user: Me; session: AppSession }>('auth/signup', { ...form, displayName: form.displayName.trim(), email: form.email.trim(), confirmAdult: true, acceptTerms: true, client: 'app', deviceName: deviceName(), referralCode: p.referralCode, shareSlug: p.shareSlug });
       const { answers, invite } = p;
       await start(r.session, r.user);
-      setPrefs({ referralCode: undefined, shareSlug: undefined, invite });
+      setPrefs({ referralCode: undefined, shareSlug: undefined, invite, newcomer: true });
       if (lang === 'hi') void import('@/api/client').then(({ patch }) => patch('profile', { language: 'hi' })).catch(() => undefined);
       // The finished assessment becomes theirs. If this fails, the answers stay on the phone and Home offers to save them.
       if (answers && Object.keys(answers).length === QUESTIONS.length) {

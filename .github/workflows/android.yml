@@ -29,7 +29,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
-      - run: npm ci
+      # The shared rules use a few packages of the website, so both sets are installed.
+      - run: npm ci && npm ci --prefix ..
       - run: npm run typecheck
       - run: npx vitest run --reporter=default --reporter=github-actions
 
@@ -183,7 +184,7 @@ jobs:
             [ -d "$d" ] || continue
             n=$(basename "$d"); cp "$d"/report-*.txt store/review/ 2>/dev/null || true
             find "$d" -name '*.png' | sort | split -l 12 - "$RUNNER_TEMP/$n."
-            for part in "$RUNNER_TEMP/$n."*; do montage -label '%t' @"$part" -resize 330x -tile 6x -geometry +6+6 -background '#888' -quality 72 "store/review/$n-${part##*.}.jpg"; done
+            for part in "$RUNNER_TEMP/$n."*; do mapfile -t pictures < "$part"; montage -label '%t' "${pictures[@]}" -resize 330x -tile 6x -geometry +6+6 -background '#888' -quality 72 "store/review/$n-${part##*.}.jpg" 2> montage.log || { echo "::error::$(tail -c 800 montage.log | tr '\n' ' ')"; exit 1; }; done
           done
       - name: Add them to the branch
         run: |

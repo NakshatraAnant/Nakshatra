@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
-import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { post } from '@/api/client';
 import { useT } from '@/i18n';
+import { dropCopySoon, writeCopy } from '@/lib/copy';
 import { useSession } from '@/session';
 import { Btn, Check, Field, Notice, Screen, Section, Txt, errorText } from '@/ui/kit';
 
@@ -16,12 +16,9 @@ export default function DataAndDeletion() {
   const copy = useMutation({
     mutationFn: async () => {
       const { data } = await post<{ data: unknown }>('privacy/export');
-      const f = new File(Paths.cache, 'nakshatra-my-data.json');
-      if (f.exists) f.delete();
-      f.create();
-      f.writeSync(JSON.stringify(data, null, 2));
+      const uri = writeCopy(JSON.stringify(data, null, 2));
       // The copy holds private writing, so the app keeps it only until it has been handed over.
-      try { await Sharing.shareAsync(f.uri, { mimeType: 'application/json', dialogTitle: t('Save your data') }); } finally { if (f.exists) f.delete(); }
+      try { await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: t('Save your data') }); } finally { dropCopySoon(); }
     },
   });
   const remove = useMutation({ mutationFn: () => post('privacy/delete-account', { password, confirm: 'DELETE' }), onSuccess: () => end() });

@@ -3,7 +3,7 @@
 export const BASE = (process.env.API_URL ?? 'http://127.0.0.1:4400').replace(/\/$/, '');
 if (!['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname)) throw new Error('Test people belong on a local development server only.');
 const PAIR = 'e2e-local-pair-value';
-export const PASSWORD = 'quiet-river-lantern-42';
+export const PASSWORD = 'test-secret-river-lantern-42';
 
 export class Person {
   constructor(name, email) { this.name = name; this.email = email; this.token = null; }

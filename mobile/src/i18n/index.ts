@@ -1,5 +1,6 @@
 import { getLocales } from 'expo-localization';
 import { useCallback, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { onPrefs, prefs, setPrefs } from '@/lib/prefs';
 import { translate, type Params } from './translate';
 
@@ -11,7 +12,13 @@ export function lang(): Lang {
 }
 export const setLang = (language: Lang) => setPrefs({ language });
 
-export const useLang = (): Lang => useSyncExternalStore(onPrefs, lang);
+/** Also looks again when the app comes back to the front: the phone's language may have changed in its settings. */
+function onLang(listener: () => void) {
+  const stop = onPrefs(listener);
+  const app = AppState.addEventListener('change', listener);
+  return () => { stop(); app.remove(); };
+}
+export const useLang = (): Lang => useSyncExternalStore(onLang, lang);
 
 /** English is the key: `t('Create a circle')`. A test checks that every sentence used this way has Hindi. */
 export type T = (text: string, params?: Params) => string;

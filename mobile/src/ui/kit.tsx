@@ -292,7 +292,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 const s = StyleSheet.create({
-  btn: { minHeight: 52, borderRadius: radius.pill, paddingHorizontal: space.xl, paddingVertical: space.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
+  btn: { minWidth: 48, minHeight: 52, borderRadius: radius.pill, paddingHorizontal: space.xl, paddingVertical: space.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
   btnSmall: { minHeight: 48, paddingHorizontal: space.l, paddingVertical: space.s },
   iconBtn: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', top: 4, right: 2, minWidth: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center' },
