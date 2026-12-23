@@ -64,7 +64,7 @@ function App() {
 /** Every screen that needs an account. A test compares this list with the files, so none can be left open by mistake. */
 export const SIGNED_IN = [
   'astro/index', 'astro/birth', 'astro/calendar', 'astro/chart', 'bond/[id]', 'bonds', 'circle/[id]/index', 'circle/[id]/ground/[user]', 'circle/[id]/invite', 'circle/[id]/manage', 'circle/[id]/new-event',
-  'circle/new', 'compose', 'game/[id]', 'game/new', 'identity/index', 'identity/share', 'identity/timeline', 'journal', 'leaderboard', 'notifications', 'people', 'post/[id]', 'progress', 'quiz/[id]', 'quiz/new', 'quizzes', 'saved', 'search',
+  'circle/new', 'compose', 'game/[id]', 'game/new', 'identity/index', 'identity/share', 'identity/timeline', 'journal', 'leaderboard', 'notifications', 'paused', 'people', 'post/[id]', 'progress', 'quiz/[id]', 'quiz/new', 'quizzes', 'saved', 'search',
   'settings/index', 'settings/appeals', 'settings/blocked', 'settings/close-friends', 'settings/delete', 'settings/notifications', 'settings/password', 'settings/privacy', 'settings/profile', 'settings/reports', 'settings/security', 'settings/support',
   'tournament/[id]', 'tournament/new', 'tournaments', 'u/[handle]',
 ] as const;

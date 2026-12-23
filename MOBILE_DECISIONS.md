@@ -31,6 +31,14 @@
 12. **Limits for accounts under 3 days old:** 20 posts, 60 comments, 10 invites, 5 circles and 40 follows a day.
 13. **The self-harm note is decided on the phone.** A match is never sent, stored or counted, and never blocks a post. No helpline appears until a person sets `SUPPORT_HELPLINES`.
 14. **Google's anonymous-chat rules:** Nakshatra has no chat with strangers and no anonymous accounts, but its pen-name posts are public to members. We therefore meet the child-safety standard that Google sets for social and anonymous-chat apps ([Google](https://support.google.com/googleplay/android-developer/answer/14747720)) and answer "yes" where a form asks about anonymous features.
+15. **Signed-out requests carry a cookie-and-header pair the app makes up itself.** The server's cross-site rule stays exactly as it was; the app simply follows it. With a token and no cookie the check is skipped, as the brief says.
+16. **Prediction Market is worded as guessing.** "Stake", "pot" and "winners" are gone from the shared rules, so the website changed too. Points stay pretend and leave with the game.
+17. **Astrology leaves out Manglik and Kaal Sarp** in the app, because some families read them as bad luck and nothing here should frighten anyone.
+18. **Hindi has five parts:** screens, shared content, astrology, server messages, and patterns for sentences built around a name. Tests fail when any English sentence has no Hindi. All of it is a draft until a native speaker reads it.
+19. **Emulator tests run on GitHub**, because this computer has no Android tools and little memory. Journeys use Android 14; pictures use Android 16.
+20. **A tapped notification is tested by starting the app the way Android does**, with the message's data. Delivery by Google itself needs the owner's Firebase project.
+21. **Pictures for review** are put on this branch as contact sheets, only when a commit message contains [screenshots].
+22. **A suspended member sees one screen** with the reason, an appeal, their data and sign-out.
 
 ## Where documents and code disagree
 

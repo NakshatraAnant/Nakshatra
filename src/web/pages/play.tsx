@@ -220,7 +220,7 @@ function RoundInput({ v, onSubmit, busy }: { v: SessionView; onSubmit: (payload:
         })}
       </div>
       {r.kind === 'stake' && (
-        <label className="block text-sm text-fg-2">Stake (play points, 1–10): <span className="numeric text-fg">{stake}</span>
+        <label className="block text-sm text-fg-2">How sure are you? (play points, 1–10): <span className="numeric text-fg">{stake}</span>
           <input type="range" min={1} max={10} value={stake} onChange={(e) => setStake(Number(e.target.value))} className="mt-1 w-full accent-[var(--accent)]" aria-label="Stake in play points" />
         </label>
       )}

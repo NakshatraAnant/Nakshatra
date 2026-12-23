@@ -1,15 +1,17 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { useT } from '@/i18n';
-import { useModule } from '@/session';
+import { useModule, useSession } from '@/session';
 import { Icon, type IconName } from '@/ui/icon';
 import { useTheme } from '@/ui/theme';
 
 export default function TabsLayout() {
   const t = useT();
   const { c } = useTheme();
+  const { me } = useSession();
   const circles = useModule('circles');
   const play = useModule('play');
   const tab = (title: string, icon: IconName) => ({ title, tabBarButtonTestID: `tab-${icon}`, tabBarIcon: ({ color }: { color: unknown }) => <Icon name={icon} size={24} color={String(color)} /> });
+  if (me?.status === 'suspended') return <Redirect href="/paused" />;
   return (
     <Tabs screenOptions={{
       headerShown: false, sceneStyle: { backgroundColor: c.bg }, tabBarActiveTintColor: c.accentText, tabBarInactiveTintColor: c.text3, tabBarHideOnKeyboard: true,

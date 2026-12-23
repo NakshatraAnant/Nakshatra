@@ -12,10 +12,16 @@
 - M5 server side: reporting, blocking, urgent route, limits, appeals that restore content
 - M6 server side: push outbox, Firebase sender, quiet hours, daily reminder
 
+- M2, M3, M4: every screen of version 1, in `mobile/src`
+- Android builds in GitHub Actions: an installable APK and a Play bundle, both inspected for API level, 16 KB pages, secrets and permissions
+- Public pages: community rules, child safety standard, account deletion
+- Hindi for every screen and for all content, as a draft
+
 ## Next
 
-- M2: Expo project and the first Android build in GitHub Actions
-- Public pages: guidelines, child safety, account deletion
+- M8: the seven journeys and the screen pictures on GitHub's emulators; fix what they show
+- M7: large text, touch targets, cold start, from the emulator reports
+- M9: store folder, deployment guide with a tested backup and restore, manual steps, handover
 
 ## This machine
 

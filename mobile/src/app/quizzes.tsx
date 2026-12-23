@@ -13,7 +13,7 @@ export default function Quizzes() {
       <QueryView q={q} empty={(d) => (d.quizzes.length ? null : <Empty icon="learn" title={t('No quizzes yet')} body={t('Make one about your group and see who knows best.')} />)}>{(d) => d.quizzes.map((x) => (
         <Card key={x.id} testID="quiz" label={x.title} onPress={() => router.push(`/quiz/${x.id}`)}>
           <Txt v="heading">{x.title}</Txt>{x.description ? <Txt tone="text2" numberOfLines={2}>{x.description}</Txt> : null}
-          <Txt v="small" tone="text3">{[x.isMine ? t('Made by you') : t('By {name}', { name: x.author }), x.kind === 'trivia' ? t('Right or wrong') : t('Which one are you?'), x.takes === 1 ? t('Taken once') : t('Taken {n} times', { n: x.takes })].join(' · ')}</Txt>
+          <Txt v="small" tone="text3">{[x.isMine ? t('Made by you') : t('By {name}', { name: x.author }), x.kind === 'trivia' ? t('Right or wrong') : t('Which one are you?'), x.takes === 0 ? t('Not taken yet') : x.takes === 1 ? t('Taken once') : t('Taken {n} times', { n: x.takes })].join(' · ')}</Txt>
           {x.taken ? <Badge label={t('Done')} tone="success" /> : null}
         </Card>
       ))}</QueryView>

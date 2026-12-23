@@ -204,7 +204,7 @@ const LEGAL_REVIEW = 'Draft for review. This text describes how the software beh
 
 export function Terms() {
   return (
-    <Prose title="Terms of use" updated="5 November 2026">
+    <Prose title="Terms of use" updated="23 December 2026">
       <p className="text-xs text-fg-3">{LEGAL_REVIEW}</p>
       <h2>What Nakshatra is</h2>
       <p>Nakshatra is a personality-led social app. You can take a twenty-statement assessment and get one of twenty-four archetypes, post short Thought Drops (optionally under a pen name), join private circles with people you know, play turn-based social games, answer daily and weekly prompts, and earn points, quests and cosmetic rewards. An optional astrology section (Cosmic ID) calculates a birth chart if you choose to add birth details.</p>
@@ -218,7 +218,7 @@ export function Terms() {
         <li>Game answers and confessions are about yourself, never someone else’s secret.</li>
         <li>No spam, fake accounts, or attempts to farm points, referrals or gifts.</li>
       </ul>
-      <p>You can report posts, comments, users and game lines. Moderators may hide content, warn, or suspend accounts. Each action records a reason, and you can appeal from Settings → Appeals.</p>
+      <p>You can report posts, comments, profiles, circles, quizzes, voice notes and game lines. The full rules are in our <Link to="/guidelines" className="underline">community rules</Link> and <Link to="/child-safety" className="underline">child safety standard</Link>. Moderators may hide content, warn, or suspend accounts. Each action records a reason, and you can appeal from Settings → Appeals.</p>
       <h2>Pen names</h2>
       <p>Other members see only your pen name on pen-name posts and on your replies in those threads. Nakshatra keeps the link between a pen name and your account, and authorised moderators can see it when handling reports or legal requests. Pen names are pseudonymous, not anonymous.</p>
       <h2>Circles and games</h2>
@@ -241,7 +241,7 @@ export function Terms() {
 
 export function PrivacyPolicy() {
   return (
-    <Prose title="Privacy policy" updated="5 November 2026">
+    <Prose title="Privacy policy" updated="23 December 2026">
       <p className="text-xs text-fg-3">{LEGAL_REVIEW}</p>
       <h2>What we collect</h2>
       <ul>
@@ -252,6 +252,9 @@ export function PrivacyPolicy() {
         <li><strong>Progress:</strong> points, quests, streak days, daily vibe check-ins (a mood word you pick), achievements and rewards.</li>
         <li><strong>Optional astrology:</strong> birth date, time and place, only if you add them, and the charts calculated from them.</li>
         <li><strong>Invites, shares and gifts:</strong> your referral code, who joined through it, share links you create (with view and sign-up counts), and gifts you send or receive (including the recipient email you enter).</li>
+        <li><strong>Android app:</strong> if you allow notifications, a delivery address for that phone, its language and time zone, so we can respect quiet hours. It is removed when you sign out. The app does not read your contacts or location, and has no advertising identifier.</li>
+        <li><strong>Private journal:</strong> pages you write, with a mood if you pick one. Only you can read them in Nakshatra.</li>
+        <li><strong>Photos and voice notes:</strong> the ones you choose to post. Location and camera details are removed from photos before we keep them.</li>
         <li><strong>Product analytics:</strong> event names with a few non-sensitive details (for example “a game round was played”). Analytics never record message bodies, post text, birth details, email addresses or phone numbers.</li>
       </ul>
       <h2>Who sees what</h2>
@@ -265,7 +268,7 @@ export function PrivacyPolicy() {
       <h2>No AI and no selling of data</h2>
       <p>Nakshatra does not use artificial intelligence or machine learning. Feed ranking, archetypes and game rules follow documented rules. We do not sell personal data, and we do not use personality results, private posts or birth details to target advertising.</p>
       <h2>Service providers</h2>
-      <p>Data is stored by our hosting and database providers. Emails are sent through an email delivery provider when one is configured. A payment provider would process payments only if purchasing is opened.</p>
+      <p>Data is stored by our hosting and database providers. Emails are sent through an email delivery provider when one is configured. Notifications to the Android app pass through Google’s Firebase Cloud Messaging; they never contain post text, names, journal text or birth details. A payment provider would process payments only if purchasing is opened.</p>
       <h2>How long we keep things</h2>
       <ul>
         <li>The text of delivered emails (which contains one-time links) is removed after a day; one-time links expire within 1–48 hours and their records are deleted a week after expiry.</li>

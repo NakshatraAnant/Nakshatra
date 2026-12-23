@@ -91,8 +91,102 @@ jobs:
         run: |
           file=$(ls android/app/build/outputs/${{ matrix.out }})
           node scripts/inspect-build.mjs "$file" "$APP_ENV"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.name }}
           path: mobile/android/app/build/outputs/${{ matrix.out }}
           if-no-files-found: error
+
+  # The app on real Android systems, against a real server on PostgreSQL.
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { run: journeys 1 2, name: journeys-1-2, api: 34, target: default }
+          - { run: journeys 3 4, name: journeys-3-4, api: 34, target: default }
+          - { run: journeys 5 6 7, name: journeys-5-6-7, api: 34, target: default }
+          - { run: look en-dark, name: look-en-dark, api: 36, target: google_apis }
+          - { run: look hi-light, name: look-hi-light, api: 36, target: google_apis }
+          - { run: look en-light-large, name: look-en-light-large, api: 36, target: google_apis }
+          - { run: look hi-dark-large, name: look-hi-dark-large, api: 36, target: google_apis }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: nakshatra, POSTGRES_PASSWORD: nakshatra, POSTGRES_DB: nakshatra }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U nakshatra" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://nakshatra:nakshatra@localhost:5432/nakshatra
+      NODE_ENV: development
+      HOST: 127.0.0.1
+      PORT: '4400'
+      # How the emulator reaches this computer, so the links in emails and invites open the app.
+      APP_ORIGIN: http://10.0.2.2:4400
+      MAIL_TRANSPORT: dev_mailbox
+      PAYMENT_PROVIDER: none
+      PAYMENTS_ENABLED: 'false'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - uses: actions/download-artifact@v6
+        with: { name: nakshatra-dev-apk, path: apk }
+      - name: Install Maestro
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          enable-hw-keyboard: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash mobile/e2e/on-emulator.sh ${{ matrix.run }}
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with: { name: "${{ matrix.name }}", path: "${{ runner.temp }}/out", if-no-files-found: warn }
+
+  # Only when a commit message asks for it: puts contact sheets in store/review, so the pictures can be looked at without signing in to GitHub.
+  pictures:
+    needs: phone
+    if: always() && contains(github.event.head_commit.message, '[screenshots]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with: { path: "${{ runner.temp }}/out" }
+      - name: Make contact sheets
+        run: |
+          command -v montage || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+          rm -rf store/review && mkdir -p store/review
+          for d in "$RUNNER_TEMP"/out/look-* "$RUNNER_TEMP"/out/journeys-*; do
+            [ -d "$d" ] || continue
+            n=$(basename "$d"); cp "$d"/report-*.txt store/review/ 2>/dev/null || true
+            find "$d" -name '*.png' | sort | split -l 12 - "$RUNNER_TEMP/$n."
+            for part in "$RUNNER_TEMP/$n."*; do montage -label '%t' @"$part" -resize 330x -tile 6x -geometry +6+6 -background '#888' -quality 72 "store/review/$n-${part##*.}.jpg"; done
+          done
+      - name: Add them to the branch
+        run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add store/review && git commit -qm 'Contact sheets from the emulator' || exit 0
+          for _ in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done; exit 1

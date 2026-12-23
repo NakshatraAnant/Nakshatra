@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 /** The platform's own 24-unit line icons (src/web/components/ui/icons.tsx), drawn natively. Always decorative: the control they sit in carries the label. */
@@ -61,9 +62,12 @@ const P = {
 };
 export type IconName = keyof typeof P;
 
+/** Out of TalkBack's way. The browser preview does not know this property. */
+export const HIDDEN = Platform.OS === 'web' ? {} : ({ importantForAccessibility: 'no-hide-descendants' } as const);
+
 export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false} importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false} {...HIDDEN}>
       <Path d={P[name]} stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );

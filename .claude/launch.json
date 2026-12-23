@@ -105,6 +105,19 @@
         "EXPO_NO_TELEMETRY": "1",
         "BROWSER": "none"
       }
+    },
+    {
+      "name": "mobile-built",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "mobile/e2e/serve.mjs"
+      ],
+      "port": 8081,
+      "autoPort": false,
+      "env": {
+        "API_URL": "http://127.0.0.1:4600",
+        "PORT": "8081"
+      }
     }
   ]
 }

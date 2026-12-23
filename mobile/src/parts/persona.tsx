@@ -36,7 +36,7 @@ export function PersonaReveal({ p }: { p: Persona }) {
         <Txt v="label" tone="text3">{t('Your archetype')}</Txt>
         <Txt v="display" center testID="archetype-name">{t(p.name)}</Txt>
         <Txt center tone="text2">{t(p.signature)}</Txt>
-        <Badge label={t(CONFIDENCE[p.confidence])} tone={p.confidence === 'low' ? 'warning' : 'success'} />
+        <View style={{ alignSelf: 'center' }}><Badge label={t(CONFIDENCE[p.confidence])} tone={p.confidence === 'low' ? 'warning' : 'success'} /></View>
         <Txt v="small" tone="text3" center>{t(CONFIDENCE_NOTE[p.confidence])}</Txt>
       </View>
       <PersonaDetail p={p} />

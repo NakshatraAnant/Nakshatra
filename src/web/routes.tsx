@@ -43,6 +43,7 @@ const weddings = () => import('./pages/weddings');
 const settings = () => import('./pages/settings');
 const admin = () => import('./pages/admin');
 const misc = () => import('./pages/misc');
+const policies = () => import('./pages/policies');
 const landing = () => import('./pages/landing');
 const discover = () => import('./pages/discover');
 const studio = () => import('./pages/studio');
@@ -141,6 +142,11 @@ export const router = createBrowserRouter([
       { path: '/onboarding', element: authed(page(auth, 'Onboarding'), { onboarding: false }) },
       { path: '/legal/terms', element: pub(page(misc, 'Terms')) },
       { path: '/legal/privacy', element: pub(page(misc, 'PrivacyPolicy')) },
+      { path: '/terms', element: <Navigate to="/legal/terms" replace /> },
+      { path: '/privacy', element: <Navigate to="/legal/privacy" replace /> },
+      { path: '/guidelines', element: pub(page(policies, 'Guidelines')) },
+      { path: '/child-safety', element: pub(page(policies, 'ChildSafety')) },
+      { path: '/delete-account', element: pub(page(policies, 'DeleteAccount')) },
       { path: '/about/methodology', element: pub(page(misc, 'Methodology')) },
       { path: '/rsvp/:token', element: pub(page(weddings, 'Rsvp')) },
       { path: '/shared-report/link/:token', element: pub(page(bonds, 'SharedReportLink')) },

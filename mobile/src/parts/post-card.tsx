@@ -78,6 +78,9 @@ export function patchPost(client: ReturnType<typeof useQueryClient>, id: string,
   for (const key of ['feed', 'circle-feed', 'post', 'saved-posts', 'user-posts']) client.setQueriesData({ queryKey: [key] }, walk);
 }
 
+/** Anything narrower than 'every member' is said on the card, so nobody is unsure who can read it. */
+const AUDIENCE: Record<string, string> = { group: 'In a circle', followers: 'Followers', close_friends: 'Close friends' };
+
 export const PostCard = memo(function PostCard({ p, open, where }: { p: Post; open?: boolean; where?: string }) {
   const t = useT();
   const { c } = useTheme();
@@ -104,7 +107,7 @@ export const PostCard = memo(function PostCard({ p, open, where }: { p: Post; op
   return (
     <View testID="post" style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: radius.l, padding: 16, gap: 12 }}>
       <View style={{ flexDirection: 'row' }}>
-        <View style={{ flex: 1 }}><AuthorLine author={p.author} at={p.createdAt} extra={[label, where, p.editedAt ? t('edited') : null].filter(Boolean).join(' · ')} /></View>
+        <View style={{ flex: 1 }}><AuthorLine author={p.author} at={p.createdAt} extra={[label, where ?? (AUDIENCE[p.visibility] ? t(AUDIENCE[p.visibility]) : null), p.editedAt ? t('edited') : null].filter(Boolean).join(' · ')} /></View>
         {p.isMine ? null : <MoreButton target={{ kind: 'post', id: p.id, person: p.author.userId ? { userId: p.author.userId, name: authorName(p.author, t) } : undefined, penPostId: p.pseudonymous ? p.id : undefined }} />}
       </View>
       {body && !open ? <Pressable onPress={goto} accessibilityRole="button" accessibilityHint={t('Opens the thought and its replies')}>{body}</Pressable> : body}
@@ -136,7 +139,7 @@ export const PostCard = memo(function PostCard({ p, open, where }: { p: Post; op
           );
         })}
         <View style={{ flex: 1 }} />
-        {open ? null : <Pressable testID="open-post" onPress={goto} accessibilityRole="button" accessibilityLabel={p.commentCount === 1 ? t('1 reply') : t('{n} replies', { n: p.commentCount })} style={{ minWidth: 48, minHeight: 48, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' }}><Icon name="social" size={20} color={c.text3} />{p.commentCount ? <Txt v="small" tone="text3">{p.commentCount}</Txt> : null}</Pressable>}
+        {open ? null : <Pressable testID="open-post" onPress={goto} accessibilityRole="button" accessibilityLabel={p.commentCount === 1 ? t('1 reply') : t('{n} replies', { n: p.commentCount })} style={{ minWidth: 48, minHeight: 48, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' }}><Icon name="messages" size={20} color={c.text3} />{p.commentCount ? <Txt v="small" tone="text3">{p.commentCount}</Txt> : null}</Pressable>}
         <IconBtn name="bookmark" tone={p.saved ? 'accentText' : 'text3'} label={p.saved ? t('Remove from saved') : t('Save')} onPress={() => save.mutate(!p.saved)} />
       </View>
     </View>

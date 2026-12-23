@@ -14,7 +14,8 @@ export default function ChartScreen() {
         {d.chart.timeAssumed ? <Notice>{t('No birth time was given, so houses and the Lagna are left out.')}</Notice> : null}
         {d.chart.ascendant && !d.chart.timeAssumed ? <Txt v="title">{t('Lagna')}: {t(d.chart.ascendant.signName)}</Txt> : null}
         <View>{d.chart.placements.map((p) => <Row key={p.id} title={`${t(p.name)} · ${t(p.signName)}`} detail={[p.dms, p.house && !d.chart.timeAssumed ? t('House {n}', { n: p.house }) : null, p.retrograde ? t('Retrograde') : null].filter(Boolean).join(' · ')} />)}</View>
-        <Section title={t('What tradition says')}>{d.vedic.interpretations.slice(0, 6).map((x) => <Card key={x.key}><Txt bold>{t(x.title)}</Txt><Txt>{t(x.body)}</Txt>{x.caveat ? <Txt v="small" tone="text3">{t(x.caveat)}</Txt> : null}</Card>)}</Section>
+        <Section title={t('What tradition says')}>{/* Placements some families read as bad luck are left out: nothing here should frighten anyone. */}
+        {d.vedic.interpretations.filter((x) => !/manglik|kaal/i.test(x.key)).slice(0, 6).map((x) => <Card key={x.key}><Txt bold>{t(x.title)}</Txt><Txt>{t(x.body)}</Txt>{x.caveat ? <Txt v="small" tone="text3">{t(x.caveat)}</Txt> : null}</Card>)}</Section>
         <Txt v="small" tone="text3">{t('Astrology here is a tradition to think with and talk about. It is not science, and it does not predict anything.')}</Txt>
       </>}</QueryView>
     </Screen>

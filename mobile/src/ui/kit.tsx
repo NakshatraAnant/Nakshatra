@@ -8,7 +8,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, mediaUrl } from '@/api/client';
 import { useT } from '@/i18n';
-import { Icon, type IconName } from './icon';
+import { HIDDEN, Icon, type IconName } from './icon';
 import { useTheme } from './theme';
 import { DISPLAY, radius, space, type Colors } from './tokens';
 
@@ -160,7 +160,7 @@ export function Avatar({ name, url, size = 40, pen }: { name: string; url?: stri
   const { c } = useTheme();
   const box = { width: size, height: size, borderRadius: pen ? size / 4 : size / 2, backgroundColor: c.surface3 } as const;
   if (url && !pen) return <Image source={{ uri: mediaUrl(url) }} style={box} contentFit="cover" cachePolicy="memory" accessible={false} />;
-  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={[box, { alignItems: 'center', justifyContent: 'center' }]}>{pen ? <Icon name="edit" size={size * 0.45} color={c.violet} /> : <Text allowFontScaling={false} style={{ color: c.text, fontSize: size * 0.4, fontWeight: '600' }}>{[...name.trim()][0]?.toUpperCase() ?? '·'}</Text>}</View>;
+  return <View accessible={false} {...HIDDEN} style={[box, { alignItems: 'center', justifyContent: 'center' }]}>{pen ? <Icon name="edit" size={size * 0.45} color={c.violet} /> : <Text allowFontScaling={false} style={{ color: c.text, fontSize: size * 0.4, fontWeight: '600' }}>{[...name.trim()][0]?.toUpperCase() ?? '·'}</Text>}</View>;
 }
 
 /* ---------------- states ---------------- */

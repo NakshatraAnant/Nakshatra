@@ -24,6 +24,9 @@ export function setToken(value: string | null) { token = value; }
 export const hasToken = () => token !== null;
 export function onSessionEnded(fn: () => void) { onSignedOut = fn; }
 
+/** Before sign-in there is no token, so the server's ordinary check applies: the same random value in a cookie and a header. */
+const pair = Crypto.randomUUID();
+
 const TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 90_000;
 
@@ -48,6 +51,7 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
   if (init.body !== undefined) headers['content-type'] = 'application/json';
   const sentToken = token;
   if (sentToken) headers.authorization = `Bearer ${sentToken}`;
+  else if (method !== 'GET') { headers.cookie = `nk_csrf=${pair}`; headers['x-csrf-token'] = pair; }
   // One key per action, kept for the retry: the server answers a repeat with the first result instead of doing it twice.
   if (method !== 'GET' && !init.form) headers['idempotency-key'] = Crypto.randomUUID();
   const url = `${server()}/api/v1/${path}`;

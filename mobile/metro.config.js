@@ -15,7 +15,9 @@ if (target) {
     ...config.server,
     enhanceMiddleware: (next) => (req, res, done) => {
       if (!req.url.startsWith('/api/')) return next(req, res, done);
-      const up = http.request({ hostname, port, path: req.url, method: req.method, headers: { ...req.headers, host: `${hostname}:${port}` } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      // A browser will not let a page set its own cookie header, as the phone does; put it back.
+      const pair = req.headers['x-csrf-token'];
+      const up = http.request({ hostname, port, path: req.url, method: req.method, headers: { ...req.headers, host: `${hostname}:${port}`, ...(pair ? { cookie: `nk_csrf=${pair}` } : {}) } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
       up.on('error', () => { res.writeHead(502); res.end(); });
       return req.pipe(up);
     },

@@ -39,8 +39,8 @@ export default function People() {
       ) : <>
         <Wrap><Chip role="radio" label={t('Everyone')} on={!intent} onPress={() => setIntent(null)} />{INTENTS.map((i) => <Chip key={i.key} role="radio" label={t(i.label)} on={intent === i.key} onPress={() => setIntent(i.key)} />)}</Wrap>
         <QueryView q={list} empty={(x) => (x.pages.some((p) => p.people.length) ? null : <Empty icon="users" title={t('Nobody here yet')} body={t('People appear as they choose to be found.')} />)}>{(x) => x.pages.flatMap((p) => p.people).map((p) => (
-          <Card key={p.userId} label={p.displayName} onPress={() => router.push(`/u/${p.handle}`)}>
-            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><Avatar name={p.displayName} url={p.avatarUrl} size={48} /><View style={{ flex: 1 }}><Txt bold>{p.displayName}</Txt>{p.archetype ? <Txt v="small" tone="text2">{t(p.archetype.name)}</Txt> : null}</View><MoreButton target={{ kind: 'user', id: p.userId, person: { userId: p.userId, name: p.displayName } }} /></View>
+          <Card key={p.userId}>
+            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><View style={{ flex: 1 }}><Row left={<Avatar name={p.displayName} url={p.avatarUrl} size={48} />} title={p.displayName} detail={p.archetype ? t(p.archetype.name) : null} onPress={() => router.push(`/u/${p.handle}`)} /></View><MoreButton target={{ kind: 'user', id: p.userId, person: { userId: p.userId, name: p.displayName } }} /></View>
             {p.sharedLabels.length ? <Wrap>{p.sharedLabels.map((l) => <Badge key={l} label={t(l)} tone="violet" />)}</Wrap> : null}
             <Txt v="small" tone="text3">{p.intents.map((k) => t(INTENTS.find((i) => i.key === k)?.label ?? '')).filter(Boolean).join(' · ')}</Txt>
           </Card>

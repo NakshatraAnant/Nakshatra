@@ -349,9 +349,9 @@ const hotTakeArena: GameDefinition = {
 
 export const PLAY_POINTS_START = 10;
 const predictionMarket: GameDefinition = {
-  key: 'prediction_market', version: 1, name: 'Prediction Market (play points)', tagline: 'Stake pretend points on harmless group outcomes.', category: 'prediction',
+  key: 'prediction_market', version: 1, name: 'Prediction Market (play points)', tagline: 'Guess what your group will do, with pretend points.', category: 'prediction',
   minPlayers: 2, maxPlayers: 12,
-  howToPlay: ['Everyone gets 10 play points for this game.', 'Stake 1–10 on the outcome you predict.', 'When it happens, the host records the result; the pot is shared by the winners in proportion to their stakes.'],
+  howToPlay: ['Everyone gets 10 play points for this game.', 'Pick what you think will happen, and how sure you are, from 1 to 10.', 'When it happens, the host records the result. Good guesses share the points everyone put in.'],
   safety: 'Play points exist only inside this game. They are not money, cannot be bought, sold or redeemed, and do not count toward rewards.',
   plan: (ctx) => {
     const [q] = pick(PREDICTION_QUESTIONS, 1, ctx, 'predict');
@@ -365,7 +365,7 @@ const predictionMarket: GameDefinition = {
     const optionId = option(round, payload);
     if (round.kind === 'resolve') return { optionId };
     const stake = Number((payload as { stake?: unknown })?.stake);
-    if (!Number.isInteger(stake) || stake < 1 || stake > PLAY_POINTS_START) throw new GameError('Stake between 1 and 10 play points.');
+    if (!Number.isInteger(stake) || stake < 1 || stake > PLAY_POINTS_START) throw new GameError('Choose between 1 and 10 play points.');
     return { optionId, stake };
   },
   reveal: (round, subs) => {
@@ -375,7 +375,7 @@ const predictionMarket: GameDefinition = {
     }
     const pot = new Map<string, number>();
     for (const s of subs) pot.set(String(s.payload.optionId), (pot.get(String(s.payload.optionId)) ?? 0) + Number(s.payload.stake));
-    return { headline: 'Predictions locked.', lines: round.options!.map((o) => ({ label: o.label, value: pot.get(o.id) ?? 0, detail: 'play points staked' })) };
+    return { headline: 'Predictions locked.', lines: round.options!.map((o) => ({ label: o.label, value: pot.get(o.id) ?? 0, detail: 'play points in' })) };
   },
   /** Play-point payouts are computed when the outcome is resolved (see settlePrediction). */
   score: () => ({}),
