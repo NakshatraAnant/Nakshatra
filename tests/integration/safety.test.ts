@@ -138,6 +138,7 @@ describe('everything people make can be reported, hidden and appealed', () => {
     await b.c.post(`/api/v1/blocks/${a.userId}`);
     expect(JSON.stringify(await b.c.get(`/api/v1/circles/${circle}`))).not.toContain('Blocked One');
     expect(JSON.stringify(await b.c.get('/api/v1/social-rituals'))).not.toContain('Blocked One');
+    for (const [viewer, handle] of [[b, a.handle], [a, b.handle]] as const) for (const path of ['u', 'identity/u']) expect((await viewer.c.req('GET', `/api/v1/${path}/${handle}`)).status).toBe(404);
     // Someone who runs the circle still sees whom they manage.
     await owner.c.post(`/api/v1/blocks/${a.userId}`);
     expect((await owner.c.get(`/api/v1/circles/${circle}`)).members.find((m: { userId: string }) => m.userId === a.userId).blocked).toBe(true);

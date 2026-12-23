@@ -15,7 +15,7 @@ import {
 import { deriveArchetype } from '../../astro';
 import { ACHIEVEMENTS } from '../../shared/gamification';
 import { ARCHETYPES } from '../../content/archetypes';
-import { currentChart, relationOf } from '../services/identity';
+import { currentChart, isBlockedEitherWay, relationOf } from '../services/identity';
 import { collectibleStates } from '../services/progress';
 import { blockedPhrases, screenText } from '../services/moderation';
 import { evaluateReferral } from '../services/referrals';
@@ -173,6 +173,7 @@ export async function studioRoutes(app: FastifyInstance, ctx: Ctx) {
     const [p] = await ctx.db.select().from(s.profiles).innerJoin(s.users, eq(s.users.id, s.profiles.userId)).where(and(sql`lower(${s.profiles.handle}) = ${handle.toLowerCase()}`, eq(s.users.status, 'active')));
     if (!p) throw notFound('Profile');
     const prof = p.profiles;
+    if (viewerId && viewerId !== prof.userId && (await isBlockedEitherWay(ctx.db, viewerId, prof.userId))) throw notFound('Profile');
     const viewer = await relationOf(ctx.db, viewerId, prof.userId);
     // A private profile opens to connections and to followers the owner approved; 'connections' fields still need a mutual follow.
     const approvedFollower = viewer === 'public' && !!viewerId && (await ctx.db.select({ id: s.follows.followerId }).from(s.follows)
