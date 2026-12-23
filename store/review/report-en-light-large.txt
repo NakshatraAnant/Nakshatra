@@ -1,0 +1,9 @@
+cold start, middle of six: 744 ms (slowest 765 ms); memory in use: 74 MB; Android API 36
+home: SMALL: choice-a 345x18
+discover: SMALL: Dilemmas 26x48
+create: SMALL: create-story 379x32
+event-new: SMALL: 10 pm 9x48
+quiz-new: SMALL: This is the right answer 270x18
+tournament-new: SMALL: q0o1 346x22
+journal: SMALL: Edit 47x48
+set-profile: SMALL: Playlist curator 186x28, Plant parent 158x28

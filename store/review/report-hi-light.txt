@@ -1,0 +1,29 @@
+cold start, middle of six: 700 ms (slowest 746 ms); memory in use: 74 MB; Android API 36
+discover: SMALL: Who is in for Sunday morning cricket? 345x28, The best conversations happen on the walk back, not at the dinner. 345x21 | ENGLISH: Who is in for Sunday morning cricket? / Two old friends, one birthday each, same evening. Which one do I go to? / The best conversations happen on the walk back, not at the dinner.
+circles: ENGLISH: Hostel gang
+compose-poll: SMALL: पेन नेम चुनें 345x41
+post: SMALL: मिटाएँ 41x48 | ENGLISH: The best conversations happen on the walk back, not at the dinner. / Especially the long way back.
+circle: ENGLISH: Hostel gang / Third floor, forever
+circle-talk: SMALL: Who is in for Sunday morning cricket? 345x28 | ENGLISH: Hostel gang / Who is in for Sunday morning cricket?
+circle-plans: ENGLISH: Hostel gang / Chai at the old place / Six of us, corner table.
+circle-people: ENGLISH: Hostel gang
+circle-manage: ENGLISH: Hostel gang / Third floor, forever
+event-new: SMALL: रवि, 27 दिस॰ 1x48, 5 pm 6x48
+game-lobby: ENGLISH: Hostel gang
+game: ENGLISH: Hostel gang
+quizzes: ENGLISH: How well do you know the hostel? / Two quick ones.
+quiz: ENGLISH: How well do you know the hostel? / Two quick ones.
+quiz-new: SMALL: जवाब जोड़ें 68x29
+tournaments: ENGLISH: Sunday trivia
+tournament: ENGLISH: Sunday trivia
+tournament-new: SMALL: यही सही जवाब है 129x15 | ENGLISH: Hostel gang
+leaderboard: ENGLISH: Hostel gang
+people: ENGLISH: Kabir. @kabir5549 / Meera. @meera8835
+person: SMALL: Who is in for Sunday morning cricket? 345x28 | ENGLISH: Who is in for Sunday morning cricket? / The best conversations happen on the walk back, not at the dinner.
+journal: SMALL: बदलें 35x48, मिटाएँ 41x48 | ENGLISH: Long day. Called home and it helped.
+birth: SMALL: बदलें 35x48
+settings: ENGLISH: English
+set-profile: SMALL: किताबी कीड़ा 107x6, जिम के नियमित 121x6
+set-security: ENGLISH: Test phone / Google sdkgphone64x8664
+start: ENGLISH: Server address / English
+join-token: ENGLISH: Hostel gang
