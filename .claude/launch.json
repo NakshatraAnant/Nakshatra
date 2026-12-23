@@ -103,8 +103,7 @@
         "NAKSHATRA_API": "http://127.0.0.1:4600",
         "EXPO_PUBLIC_API_URL": "http://localhost:8081",
         "EXPO_NO_TELEMETRY": "1",
-        "BROWSER": "none",
-        "CI": "1"
+        "BROWSER": "none"
       }
     }
   ]

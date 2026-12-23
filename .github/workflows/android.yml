@@ -1,0 +1,98 @@
+name: Android
+
+# Builds the app on GitHub, because it needs more memory than a small laptop has. Every push to the branch gives:
+#   nakshatra-dev-apk      installs on a phone or emulator; pick the server inside the app
+#   nakshatra-play-bundle  the file for Google Play, only useful once the variables and secrets below are set
+#
+# Repository variables:  PRODUCTION_API_URL   the live server, e.g. https://nakshatra.example
+# Repository secrets:    ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#                        GOOGLE_SERVICES_JSON  the Firebase file's text (without it, everything works except push)
+on:
+  push:
+    branches: [feat/mobile-app]
+    paths: ['mobile/**', 'src/shared/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run --reporter=default --reporter=github-actions
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: apk, app_env: development, task: assembleRelease, name: nakshatra-dev-apk, out: apk/release/*.apk }
+          - { target: bundle, app_env: production, task: bundleRelease, name: nakshatra-play-bundle, out: bundle/release/*.aab }
+    defaults: { run: { working-directory: mobile } }
+    env:
+      APP_ENV: ${{ matrix.app_env }}
+      APP_VERSION_CODE: ${{ github.run_number }}
+      EXPO_NO_TELEMETRY: '1'
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci --include=dev
+      - name: Choose the server and the Firebase file
+        env:
+          LIVE: ${{ vars.PRODUCTION_API_URL }}
+          FIREBASE: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ "$APP_ENV" = production ]; then
+            [ -n "$LIVE" ] || echo "::warning::PRODUCTION_API_URL is not set. This bundle proves the build works but must not be uploaded."
+            echo "EXPO_PUBLIC_API_URL=${LIVE:-https://not-set.nakshatra.invalid}" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$FIREBASE" ]; then printf '%s' "$FIREBASE" > google-services.json; fi
+      - run: npx expo prebuild --platform android --no-install
+      - name: Unpack the signing key
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ "$APP_ENV" = production ] && [ -n "$KEY" ]; then
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "UPLOAD_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        working-directory: mobile/android
+        env:
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew :app:${{ matrix.task }} --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || {
+            grep -nE "FAILURE|What went wrong|error:|Error:|Execution failed|e: file" -A4 "$RUNNER_TEMP/gradle.log" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
+      - name: Look inside the result
+        run: |
+          file=$(ls android/app/build/outputs/${{ matrix.out }})
+          node scripts/inspect-build.mjs "$file" "$APP_ENV"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.name }}
+          path: mobile/android/app/build/outputs/${{ matrix.out }}
+          if-no-files-found: error
