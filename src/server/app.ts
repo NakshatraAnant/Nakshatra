@@ -41,7 +41,7 @@ export function logError(err: Error & { code?: unknown; cause?: unknown }): { ty
 /** Request addresses as logged: one-time links (email, invite, gift tokens) and typed searches never reach the logs. */
 export function logUrl(url: string): string {
   const [path, query] = url.split('?', 2);
-  const safe = path.replace(/\/(c\/join|org\/join|membership\/join|weddings\/join|circle-invites|org-invites|gifts\/claim|by-token|link|rsvp|invite|family\/accept|accept)\/[A-Za-z0-9_-]{10,}/g, '/$1/[redacted]');
+  const safe = path.replace(/\/(c\/join|org\/join|membership\/join|weddings\/join|circle-invites|org-invites|gifts\/claim|by-token|link|rsvp|invite|family\/accept|accept)\/[A-Za-z0-9_%.~+-]{10,}/g, '/$1/[redacted]');
   if (!query) return safe;
   return `${safe}?${query.replace(/(^|&)(token|code|q|email|to)=[^&]*/gi, '$1$2=[redacted]')}`;
 }

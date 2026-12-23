@@ -186,7 +186,8 @@ describe('safe retries', () => {
     const post = (u: typeof a, body: string) => u.c.req('POST', '/api/v1/posts', { kind: 'thought', body, visibility: 'followers' }, { headers: KEY });
     expect((await post(a, 'one')).status).toBe(200);
     expect((await post(a, 'two')).status).toBe(422);
-    expect((await post(b, 'one')).body.post.author.userId ?? b.userId).toBe(b.userId);
+    expect((await post(b, 'one')).status).toBe(200);
+    expect(await t.ctx.db.select().from(s.posts).where(eq(s.posts.authorId, b.userId))).toHaveLength(1);
     const bad = { headers: { 'idempotency-key': 'failed-key-0123456789' } };
     expect((await a.c.req('POST', '/api/v1/circles', { name: 'x' }, bad)).status).toBe(400);
     expect((await a.c.req('POST', '/api/v1/circles', { name: 'Proper name' }, bad)).status).toBe(200);

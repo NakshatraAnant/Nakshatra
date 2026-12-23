@@ -12,7 +12,7 @@ const ROOT = join(process.cwd(), 'src/server');
 const files = [join(ROOT, 'app.ts'), ...readdirSync(join(ROOT, 'modules')).filter((f) => f.endsWith('.ts')).map((f) => join(ROOT, 'modules', f))];
 const ROUTES = files.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/app\.(get|post|put|patch|delete)\(\s*['"`](\/api\/[^'"`$]+)['"`]/g)].map((m) => ({ method: m[1].toUpperCase(), path: m[2] })));
 // Would end the probing session.
-const SKIP = new Set(['POST /api/v1/auth/logout', 'POST /api/v1/privacy/delete-account']);
+const SKIP = new Set(['POST /api/v1/auth/logout', 'POST /api/v1/auth/logout-all', 'POST /api/v1/privacy/delete-account']);
 const PROBES = ROUTES.filter((r) => !SKIP.has(`${r.method} ${r.path}`));
 
 const params = (path: string, value: string) => path.replace(/:[A-Za-z]+/g, () => value);
@@ -46,6 +46,16 @@ describe('every API route survives hostile input', () => {
     }
     expect([...failures]).toEqual([]);
   }, 600_000);
+
+  it('answers hostile input to "sign out everywhere" safely (probed with its own member, since it ends the session)', async () => {
+    const url = '/api/v1/auth/logout-all';
+    for (const b of BODIES) {
+      const own = (await signup(t, 'Leaver', { birth: false })).c;
+      const res = await own.req('POST', url, b);
+      expect(res.status, JSON.stringify(b)).toBeLessThan(500);
+    }
+    expect((await new Client(t.app).req('POST', url, {})).status).toBe(401);
+  });
 
   it('refuses visitors and ordinary members on staff routes', async () => {
     const anon = new Client(t.app);
@@ -81,6 +91,7 @@ describe('every API route survives hostile input', () => {
         "GET /api/v1/features",
         "GET /api/v1/integrations",
         "GET /api/v1/merch/products",
+        "GET /api/v1/mobile/config",
         "GET /api/v1/moon-phases",
         "GET /api/v1/panchang",
         "GET /api/v1/personality/questions",
