@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -30,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -67,8 +67,8 @@ jobs:
       S3_TEST_KEY: citest
       S3_TEST_SECRET: citest-local-only
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -81,3 +81,39 @@ jobs:
           docker logs s3; exit 1
       # The github-actions reporter turns each failed test into an annotation on the run.
       - run: npx vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=github-actions
+
+  # Takes a real backup, restores it into an empty database, and starts the production server on the restored copy.
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: nakshatra, POSTGRES_PASSWORD: nakshatra, POSTGRES_DB: nakshatra }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U nakshatra" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SOURCE_URL: postgresql://nakshatra:nakshatra@localhost:5432/nakshatra
+      RESTORE_URL: postgresql://nakshatra:nakshatra@localhost:5432/restored
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:api
+      - name: Fill a database with sample data
+        run: |
+          export DATABASE_URL="$SOURCE_URL" NODE_ENV=development SEED_DEMO_DATA=true
+          npx tsx src/server/db/migrate-cli.ts && npx tsx src/server/db/seed-cli.ts
+      - name: Back up, restore, compare
+        run: |
+          psql "$SOURCE_URL" -c 'create database restored'
+          # The dump tool must be at least as new as the server.
+          said=$(bash scripts/backup-drill.sh) || { echo "::error::$said"; exit 1; }
+          echo "::notice title=Backup drill::$said"
+      - name: Start the production server on the restored copy
+        run: |
+          export DATABASE_URL="$RESTORE_URL" NODE_ENV=production APP_SECRET=$(openssl rand -hex 32) APP_ORIGIN=https://restore.example MAIL_TRANSPORT=smtp SMTP_URL=smtp://127.0.0.1:2525 PORT=4000
+          node dist/server/main.js > server.log 2>&1 &
+          for _ in $(seq 40); do curl -sf http://127.0.0.1:4000/api/health && exit 0; sleep 1; done
+          echo "::error::$(tail -c 1500 server.log | tr '\n' ' ')"; exit 1

@@ -309,7 +309,7 @@ export async function accountRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/api/v1/client-errors', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const body = parse(z.object({ message: z.string().max(300), route: z.string().max(120), kind: z.string().max(40) }), req.body);
     req.log.warn({ clientError: { kind: body.kind, route: body.route, message: body.message.slice(0, 200) } }, 'client error');
-    await track(ctx.db, req.auth?.userId ?? null, 'client_error', { kind: body.kind, route: body.route });
+    await track(ctx.db, null, 'client_error', { kind: body.kind, route: body.route });
     return { ok: true };
   });
 }
