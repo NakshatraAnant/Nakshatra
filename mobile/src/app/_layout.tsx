@@ -4,7 +4,7 @@ import { Stack, router, usePathname, type ErrorBoundaryProps } from 'expo-router
 import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Linking, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { reportCrash } from '@/api/client';
@@ -47,6 +47,15 @@ function App() {
     const next = setTimeout(() => router.replace(signedIn ? '/home' : '/start'), 0);
     return () => clearTimeout(next);
   }, [ready, path, signedIn]);
+  // Signing out ends at the front door, even when an invite or another page anyone may open is still underneath.
+  const wasIn = useRef(false);
+  useEffect(() => {
+    const left = wasIn.current && !signedIn;
+    wasIn.current = signedIn;
+    if (!left) return undefined;
+    const next = setTimeout(() => { if (router.canDismiss()) router.dismissAll(); router.replace('/start'); }, 0);
+    return () => clearTimeout(next);
+  }, [signedIn]);
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }}><Loading /></View>;
   if (config && olderThan(APP_VERSION, config.app.minimumVersion)) return <UpdateNeeded id={config.app.package} />;
   return (

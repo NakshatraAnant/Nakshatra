@@ -54,7 +54,7 @@ dress(); await sleep(2500);
 if (scheme === 'light') await play(`${look}-choice`, tap('profile'), tap('settings'), find('seg-light'));
 await walk(INSIDE);
 adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', "'nakshatra-dev://settings'", APP);
-await play(`${look}-signed-out`, find('sign-out'), tap('confirm-yes'), see('start', 40000));
+await play(`${look}-sign-out`, find('sign-out'), tap('confirm-yes'), see('start', 40000));
 await walk(OUTSIDE);
 
 const starts = [];
