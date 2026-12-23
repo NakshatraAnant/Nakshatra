@@ -40,10 +40,10 @@ describe('cron tick endpoint', () => {
   });
 
   it('never overlaps another pass: a held lease means { ran: false } until it expires', async () => {
-    const [a, b] = await Promise.all([tick(t, CRON), tick(t, CRON)]);
-    expect([a.json().ran, b.json().ran].filter(Boolean)).toHaveLength(1);
-
-    expect(await acquireSchedulerLease(t.ctx.db, 'another-instance')).toBe(true);
+    // Eight servers claim at the same moment and none lets go, so the answer cannot depend on how fast a pass is.
+    const claims = await Promise.all(Array.from({ length: 8 }, (_, i) => acquireSchedulerLease(t.ctx.db, `instance-${i}`)));
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect((await Promise.all([tick(t, CRON), tick(t, CRON)])).map((r) => r.json().ran)).toEqual([false, false]);
     expect(await acquireSchedulerLease(t.ctx.db, 'a-third-instance')).toBe(false);
     expect((await tick(t, CRON)).json()).toMatchObject({ ran: false });
     // A holder that crashed frees the lease once it expires.

@@ -74,23 +74,24 @@ async function metricValue(db: Executor, userId: string, metric: Metric): Promis
 }
 
 /** Evaluates achievements whose metric is in `metrics`, awarding any newly met. Returns new keys. */
-export async function evaluateAchievements(ctx: Ctx, db: Executor, userId: string, metrics: Metric[]): Promise<string[]> {
+/** `counted` is false for anything done under a pen name, so that no usage count carries the moment it happened. */
+export async function evaluateAchievements(ctx: Ctx, db: Executor, userId: string, metrics: Metric[], counted = true): Promise<string[]> {
   const relevant = ACHIEVEMENTS.filter((a) => metrics.includes(a.metric));
   const values = new Map<string, number>();
   const awarded: string[] = [];
   for (const a of relevant) {
     if (!values.has(a.metric)) values.set(a.metric, await metricValue(db, userId, a.metric));
-    if (values.get(a.metric)! >= a.threshold && (await grantAchievement(ctx, db, userId, a.key))) awarded.push(a.key);
+    if (values.get(a.metric)! >= a.threshold && (await grantAchievement(ctx, db, userId, a.key, counted))) awarded.push(a.key);
   }
   return awarded;
 }
 
-export async function grantAchievement(ctx: Ctx, db: Executor, userId: string, key: string): Promise<boolean> {
+export async function grantAchievement(ctx: Ctx, db: Executor, userId: string, key: string, counted = true): Promise<boolean> {
   const def = ACHIEVEMENTS.find((a) => a.key === key);
   if (!def) return false;
   const res = await db.insert(s.userAchievements).values({ userId, achievementKey: key }).onConflictDoNothing().returning();
   if (!res.length) return false;
-  await track(db, userId, 'achievement_unlocked', { key });
+  if (counted) await track(db, userId, 'achievement_unlocked', { key });
   await notify(ctx, db, { userId, category: 'system', title: `Achievement unlocked: ${def.title}`, body: def.description, link: '/journey/rewards', dedupeKey: `achievement:${key}` });
   return true;
 }

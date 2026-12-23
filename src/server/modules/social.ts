@@ -355,9 +355,12 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
       if (body.kind === 'poll') await tx.insert(s.pollOptions).values(body.pollOptions!.map((label, position) => ({ postId: p.id, label, position })));
       const [loc] = await tx.select().from(s.userLocations).where(eq(s.userLocations.userId, a.userId));
       await awardXp(ctx, tx, a.userId, 'post_created', { localDate: DateTime.now().setZone(loc?.timezone ?? 'Asia/Kolkata').toISODate()! });
-      await evaluateAchievements(ctx, tx, a.userId, ['posts', 'card_posts', 'poll_posts']);
-      await track(tx, a.userId, 'post_created', { kind: body.kind, visibility: body.visibility, pseudonymous: body.pseudonymous });
-      await recordFirstAction(tx, a.userId, 'thought');
+      await evaluateAchievements(ctx, tx, a.userId, ['posts', 'card_posts', 'poll_posts'], !body.pseudonymous);
+      // Not counted under a pen name: a count carries the member and the exact moment, which would match the public post.
+      if (!body.pseudonymous) {
+        await track(tx, a.userId, 'post_created', { kind: body.kind, visibility: body.visibility });
+        await recordFirstAction(tx, a.userId, 'thought');
+      }
       return p;
     });
     await evaluateReferral(ctx, ctx.db, a.userId);
@@ -549,8 +552,8 @@ export async function socialRoutes(app: FastifyInstance, ctx: Ctx) {
       const asPseudonym = p.pseudonymous && p.authorId === a.userId;
       const [row] = await tx.insert(s.comments).values({ postId: id, authorId: a.userId, parentId: body.parentId ?? null, body: body.body, asPseudonym }).returning();
       await awardXp(ctx, tx, a.userId, 'comment_created', { localDate: DateTime.utc().toISODate()! });
-      await evaluateAchievements(ctx, tx, a.userId, ['comments']);
-      await track(tx, a.userId, 'comment_created', {});
+      await evaluateAchievements(ctx, tx, a.userId, ['comments'], !asPseudonym);
+      if (!asPseudonym) await track(tx, a.userId, 'comment_created', {});
       // One reply point per (post, replier); never for replying to yourself.
       if (p.authorId !== a.userId) await awardXp(ctx, tx, p.authorId, 'reply_received', { sourceId: `${id}:${a.userId}` });
       return row;

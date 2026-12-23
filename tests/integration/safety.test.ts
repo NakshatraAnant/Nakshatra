@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import * as s from '../../src/server/db/schema';
 import { mayNeedSupport } from '../../src/shared/support';
 import { NEW_ACCOUNT_LIMITS } from '../../src/server/services/safety';
+import { logError } from '../../src/server/app';
 import { makeAdmin, makeApp, signup, type TestApp } from './harness';
 
 let t: TestApp;
@@ -45,6 +46,27 @@ describe('pen names cannot be worked out', () => {
     await reader.c.del(`/api/v1/blocks/${writer.userId}`);
     await writer.c.post(`/api/v1/blocks/${reader.userId}`);
     expect(await look()).toEqual({ ...penSide, named: false, namedFound: false, namedOpen: 404 });
+  });
+
+  it('no usage count, log line or stored file ties a pen name to its writer', async () => {
+    const [writer, reader] = [await member('Trace Writer'), await member('Trace Reader')];
+    await writer.c.patch('/api/v1/identity/me', { pseudonym: 'Quiet Otter' });
+    const counts = async () => (await t.ctx.db.select().from(s.analyticsEvents).where(eq(s.analyticsEvents.userId, writer.userId))).length;
+    const before = await counts();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const payload = Buffer.concat([Buffer.from('--b0\r\ncontent-disposition: form-data; name="file"; filename="trace-writer-holiday.png"\r\ncontent-type: image/png\r\n\r\n'), png, Buffer.from('\r\n--b0--\r\n')]);
+    const sent = await t.app.inject({ method: 'POST', url: '/api/v1/posts/image', payload, headers: { 'content-type': 'multipart/form-data; boundary=b0', cookie: writer.c.cookieHeader(), 'x-csrf-token': writer.c.cookies.get('nk_csrf') ?? '' } });
+    expect(sent.statusCode, sent.body).toBe(200);
+    const url = sent.json().url as string;
+    const pen = (await writer.c.post('/api/v1/posts', { kind: 'thought', body: 'otter words', visibility: 'public', pseudonymous: true, imageUrl: url })).post.id;
+    await writer.c.post(`/api/v1/posts/${pen}/comments`, { body: 'otter reply' });
+    expect(await counts()).toBe(before);
+    expect(url).not.toMatch(new RegExp(`${writer.userId}|trace|writer|holiday`, 'i'));
+    const seen = JSON.stringify([await reader.c.get(`/api/v1/posts/${pen}`), await reader.c.get('/api/v1/notifications')]);
+    expect(seen).toContain('Quiet Otter');
+    for (const trace of [writer.userId, 'Trace Writer', writer.email]) expect(seen).not.toContain(trace);
+    const failed = logError(Object.assign(new Error('Failed query: insert into posts\nparams: otter words,Quiet Otter'), { code: '23505' }));
+    expect(JSON.stringify(failed)).not.toContain('tter');
   });
 
   it('liking a pen-name post never lifts the same person’s named posts', async () => {
