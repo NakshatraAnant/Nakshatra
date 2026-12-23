@@ -1,11 +1,12 @@
 import { TiroDevanagariHindi_400Regular, useFonts } from '@expo-google-fonts/tiro-devanagari-hindi';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Linking, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { reportCrash } from '@/api/client';
 import { APP_VERSION } from '@/env';
 import { useT } from '@/i18n';
@@ -32,6 +33,7 @@ export default function Root() {
 function App() {
   const { c, scheme, reduceMotion } = useTheme();
   const { state } = useSession();
+  const { bottom } = useSafeAreaInsets();
   const [fonts, fontError] = useFonts({ TiroDevanagariHindi_400Regular });
   const config = useConfig();
   const ready = state !== 'loading' && (fonts || !!fontError);
@@ -44,6 +46,7 @@ function App() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <NavigationBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: reduceMotion ? 'none' : 'default' }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!signedIn}>
@@ -58,6 +61,8 @@ function App() {
           {SIGNED_IN.map((name) => <Stack.Screen key={name} name={name} />)}
         </Stack.Protected>
       </Stack>
+      {/* Phones with three buttons: a solid strip, so words that scroll past never sit behind them. */}
+      {bottom >= 40 ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: bottom, backgroundColor: c.bg }} /> : null}
     </View>
   );
 }

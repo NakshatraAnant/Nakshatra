@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getCalendars } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { post } from '@/api/client';
 import { formatDate, useLang, useT } from '@/i18n';
 import { Btn, Chip, Field, Notice, Screen, Segmented, Txt, Wrap, errorText } from '@/ui/kit';
 
+const FIRST_HOUR = 19;
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 const REPEAT = { none: 'Once', weekly: 'Every week', fortnightly: 'Every two weeks', monthly: 'Every month' } as const;
 export default function NewEvent() {
@@ -19,7 +20,8 @@ export default function NewEvent() {
   const [mode, setMode] = useState<'in_person' | 'online'>('in_person');
   const [where, setWhere] = useState('');
   const [day, setDay] = useState(1);
-  const [hour, setHour] = useState(19);
+  const [hour, setHour] = useState(FIRST_HOUR);
+  const hours = useRef<ScrollViewInstance>(null);
   const [half, setHalf] = useState(false);
   const [repeat, setRepeat] = useState<keyof typeof REPEAT>('none');
   const at = (d: number, h = hour, m = half ? 30 : 0) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(h, m, 0, 0); return x; };
@@ -36,7 +38,7 @@ export default function NewEvent() {
       <Txt v="label" tone="text2">{t('Day')}</Txt>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{Array.from({ length: 28 }, (_, i) => <Chip key={i} role="radio" label={i === 0 ? t('Today') : i === 1 ? t('Tomorrow') : formatDate(at(i), { weekday: 'short', day: 'numeric', month: 'short' }, lang)} on={day === i} onPress={() => setDay(i)} />)}</ScrollView>
       <Txt v="label" tone="text2">{t('Time')}</Txt>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} contentOffset={{ x: 900, y: 0 }}>{HOURS.map((h) => <Chip key={h} role="radio" label={formatDate(at(0, h, 0), { hour: 'numeric' }, lang)} on={hour === h} onPress={() => setHour(h)} />)}</ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} ref={hours}>{HOURS.map((h) => <View key={h} onLayout={h === FIRST_HOUR ? (e) => hours.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - 90), animated: false }) : undefined}><Chip role="radio" label={formatDate(at(0, h, 0), { hour: 'numeric' }, lang)} on={hour === h} onPress={() => setHour(h)} /></View>)}</ScrollView>
       <Wrap><Chip role="radio" label=":00" on={!half} onPress={() => setHalf(false)} /><Chip role="radio" label=":30" on={half} onPress={() => setHalf(true)} /></Wrap>
       <Txt v="label" tone="text2">{t('How often')}</Txt>
       <Wrap>{(Object.keys(REPEAT) as (keyof typeof REPEAT)[]).map((k) => <Chip key={k} role="radio" label={t(REPEAT[k])} on={repeat === k} onPress={() => setRepeat(k)} />)}</Wrap>

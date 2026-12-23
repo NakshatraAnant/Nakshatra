@@ -71,7 +71,7 @@ export default function GameScreen() {
         <Section title={t('Players')}><View>{x.players.map((p) => (
           <Row key={p.userId} left={<Avatar name={p.name} />} title={p.userId === me?.id ? t('{name} (you)', { name: p.name }) : p.name}
             detail={p.left ? t('Left') : p.waitingOn ? t('Thinking…') : null}
-            right={<View style={{ flexDirection: 'row', alignItems: 'center' }}>{status !== 'lobby' && !x.payouts ? <Badge label={p.score === 1 ? t('1 point') : t('{n} points', { n: p.score })} /> : null}{p.userId === me?.id ? null : <MoreButton target={{ kind: 'user', id: p.userId, person: { userId: p.userId, name: p.name } }} />}</View>} />
+            right={<View style={{ flexDirection: 'row', alignItems: 'center' }}>{status !== 'lobby' && !x.payouts ? <View><Badge label={p.score === 1 ? t('1 point') : t('{n} points', { n: p.score })} /></View> : null}{p.userId === me?.id ? null : <MoreButton target={{ kind: 'user', id: p.userId, person: { userId: p.userId, name: p.name } }} />}</View>} />
         ))}</View></Section>
         {x.history.length ? <Section title={t('So far')}>{[...x.history].reverse().map((h) => <Card key={h.index} testID="reveal-card"><Txt v="label" tone="text3">{title(h.title, t)}</Txt><Txt tone="text2">{t(h.prompt)}</Txt><Txt bold>{t(h.reveal.headline)}</Txt><Lines lines={h.reveal.lines} />{h.reveal.note ? <Txt v="small" tone="text2">{t(h.reveal.note)}</Txt> : null}</Card>)}</Section> : null}
         {x.me.joined && (status === 'lobby' || status === 'active') ? <Link testID="game-leave" title={t('Leave the game')} onPress={() => confirm({ title: t('Leave the game?'), body: status === 'active' ? t('The others carry on without you.') : undefined, yes: t('Leave'), danger: true, onYes: () => act.mutate({ do: 'leave' }) })} /> : null}
@@ -80,7 +80,8 @@ export default function GameScreen() {
   );
 }
 
-const title = (text: string, t: T) => t(text);
+/** The server starts some titles with "2 of 6 · ", which the line above already says. */
+const title = (text: string, t: T, counted = false) => t(counted ? text.replace(/^\d+ of \d+ · /, '') : text);
 
 function Lines({ lines }: { lines: Line[] }) {
   const t = useT();
@@ -105,7 +106,7 @@ function Round({ d, busy, onSend, onWithdraw, onSkip }: { d: SessionView; busy: 
   const writes = r.kind === 'submit' || r.kind === 'turn';
   return (
     <Card accent testID="round">
-      <View style={{ flexDirection: 'row', gap: 8 }}><Txt v="label" tone="text3" style={{ flex: 1 }}>{t('Round {n} of {total}', { n: d.session.roundIndex + 1, total: d.session.totalRounds })} · {title(r.title, t)}</Txt></View>
+      <View style={{ flexDirection: 'row', gap: 8 }}><Txt v="label" tone="text3" style={{ flex: 1 }}>{t('Round {n} of {total}', { n: d.session.roundIndex + 1, total: d.session.totalRounds })} · {title(r.title, t, true)}</Txt></View>
       <View style={{ flexDirection: 'row' }}><Txt v="title" style={{ flex: 1 }} testID="round-prompt">{t(r.prompt)}</Txt>{r.ref ? <MoreButton target={{ kind: 'game_submission', id: r.ref }} /> : null}</View>
       {mine ? <>
         <Txt testID="answered" tone="success">{t('Your answer is in.')}</Txt>

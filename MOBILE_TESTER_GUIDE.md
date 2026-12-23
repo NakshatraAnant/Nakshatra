@@ -18,7 +18,7 @@ Allow Node.js through the Windows firewall for private networks when asked. This
 ## Once per phone: install
 1. Get the APK: GitHub → Actions → **Android** → the latest green run → Artifacts → `nakshatra-dev-apk`. Unzip it and send the `.apk` to the phone.
 2. Open it and allow installing from that source.
-3. On the first screens tap **Skip**, then the small gear at the bottom, and enter `http://192.168.1.20:4400` with your own address.
+3. On the first screens tap **Skip**, then the small gear at the top, and enter `http://192.168.1.20:4400` with your own address.
 
 ## The ten minutes
 | Minute | Phone A | Phone B |
@@ -26,7 +26,7 @@ Allow Node.js through the Windows firewall for private networks when asked. This
 | 0–4 | Answer the 20 statements, see your archetype, tap Keep, sign up | The same |
 | 4–5 | Confirm the email: open the server's mailbox on the computer | The same |
 | 5–6 | Circles → New circle → Invite. Read the short code aloud | "I have a code" → type it → Join |
-| 6–8 | In the circle: Start a game → This or That → Open → Start | Tap the notification or the game on Home, and join |
+| 6–8 | In the circle: Start a game → This or That → Open → Start | Tap the game on Home, and join |
 | 8 | Close the app in the middle, open it again, carry on | Keep playing |
 | 9 | Post a thought under your pen name | Can you tell who wrote it? Tell us if you can |
 | 10 | Report or block something, then undo it in Settings | Look around in Hindi: Settings → Language |

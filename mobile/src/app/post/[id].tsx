@@ -10,7 +10,7 @@ import { Help, MoreButton } from '@/parts/safety';
 import { useConfirm } from '@/parts/confirm';
 import { mayNeedSupport } from '@/shared';
 import { useSession } from '@/session';
-import { Btn, Field, Link, Notice, QueryView, Screen, Section, Txt, errorText, useToast } from '@/ui/kit';
+import { Btn, Field, Link, Notice, QueryView, Screen, Section, Txt, errorText, isGone, useToast } from '@/ui/kit';
 
 const EDIT_MS = 15 * 60_000;
 export default function PostScreen() {
@@ -30,7 +30,7 @@ export default function PostScreen() {
   const edit = useMutation({ mutationFn: (body: string) => patch(`posts/${id}`, { body }), onSuccess: () => { setEditing(null); fresh(); } });
   const remove = useMutation({ mutationFn: () => del(`posts/${id}`), onSuccess: () => { fresh(); toast(t('Deleted')); if (router.canGoBack()) router.back(); else router.replace('/home'); }, onError: (e) => toast(errorText(e, t), 'error') });
   const removeReply = useMutation({ mutationFn: (c: string) => del(`comments/${c}`), onSuccess: fresh, onError: (e) => toast(errorText(e, t), 'error') });
-  const p = q.data?.post;
+  const p = isGone(q.error) ? undefined : q.data?.post;
   // Someone who posted under a pen name also replies there under it: the server decides, and the app says so first.
   const asPen = p?.pseudonymous && p.isMine;
   const replyName = asPen ? p.author.pseudonym ?? '' : me?.profile?.displayName ?? '';

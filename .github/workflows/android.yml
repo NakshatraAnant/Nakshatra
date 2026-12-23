@@ -186,8 +186,17 @@ jobs:
             find "$d" -name '*.png' | sort | split -l 12 - "$RUNNER_TEMP/$n."
             for part in "$RUNNER_TEMP/$n."*; do mapfile -t pictures < "$part"; montage -label '%t' "${pictures[@]}" -resize 330x -tile 6x -geometry +6+6 -background '#888' -quality 72 "store/review/$n-${part##*.}.jpg" 2> montage.log || { echo "::error::$(tail -c 800 montage.log | tr '\n' ' ')"; exit 1; }; done
           done
+      # Google Play wants pictures no more than twice as long as they are wide, so the sides get the app's own ground colour.
+      - name: Make the store pictures
+        run: |
+          shots() { # look, ground colour, folder, screens in order
+            local look=$1 ground=$2 to=store/$3/screenshots; shift 3; rm -rf "$to"; mkdir -p "$to"; local i=1
+            for s in "$@"; do convert "$RUNNER_TEMP/out/look-$look/$look-$s.png" -background "$ground" -gravity center -extent 1200x2400 -alpha off -strip "$to/$i-$s.png"; i=$((i+1)); done
+          }
+          shots en-dark '#0f1230' en-IN identity circle play game discover circle-invite progress
+          shots hi-light '#eceef6' hi-IN identity circle play game discover circle-invite progress
       - name: Add them to the branch
         run: |
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add store/review && git commit -qm 'Contact sheets from the emulator' || exit 0
+          git add store && git commit -qm 'Contact sheets from the emulator' || exit 0
           for _ in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done; exit 1

@@ -8,7 +8,7 @@ import { Card, Empty, QueryView, Row, Screen, Section, Txt } from '@/ui/kit';
 
 interface Text { title: string; body: string; caveat: string | null }
 interface Cosmic { archetype: { name: string; essence: string; portrait: string; gifts: string[]; growthEdge: string; inBonds: string; disclaimer: string }; layers: Record<string, { value: string; text?: Text } | null> }
-interface Daily { panchang: { sunrise: string; sunset: string; tithi: { name: string }; nakshatra: { name: string }; moon: { phaseName: string } }; briefing: { sections: { key: string; title: string; body: string }[]; reflectionPrompt: string }; festivalsToday: { key: string; name: string }[] }
+interface Daily { location: { timezone: string }; panchang: { sunrise: string; sunset: string; tithi: { name: string }; nakshatra: { name: string }; moon: { phaseName: string } }; briefing: { sections: { key: string; title: string; body: string }[]; reflectionPrompt: string }; festivalsToday: { key: string; name: string }[] }
 
 const LAYERS = [['rashi', 'Rashi'], ['nakshatra', 'Nakshatra'], ['lagna', 'Lagna'], ['westernSun', 'Sun sign'], ['westernMoon', 'Moon sign']] as const;
 export default function Astro() {
@@ -17,7 +17,8 @@ export default function Astro() {
   const has = !!me?.hasBirthProfile;
   const cosmic = useQuery({ queryKey: ['cosmic'], enabled: has, queryFn: () => get<Cosmic>('cosmic-id/me') });
   const daily = useQuery({ queryKey: ['daily'], enabled: has, queryFn: () => get<Daily>('daily') });
-  const time = (iso: string) => formatDate(iso, { hour: 'numeric', minute: '2-digit' });
+  // The clock of the place the sun rises over, which need not be this phone's.
+  const time = (iso: string, timeZone: string) => formatDate(iso, { hour: 'numeric', minute: '2-digit', timeZone });
   const note = <Txt v="small" tone="text3">{t('Astrology here is a tradition to think with and talk about. It is not science, and it does not predict anything.')}</Txt>;
   if (me && !has) return <Screen title={t('Astrology')} testID="astro"><Empty icon="moon" title={t('Your Cosmic ID')} body={t('It needs your birth date and place. We ask only here, use them only for this, and you can delete them any time.')} action={{ title: t('Add birth details'), onPress: () => router.push('/astro/birth'), testID: 'astro-add' }} />{note}</Screen>;
   return (
@@ -28,7 +29,7 @@ export default function Astro() {
       </>}</QueryView>
       <Section title={t('Today')}><QueryView q={daily}>{(d) => <>
         <Txt tone="text2">{[t(d.panchang.tithi.name), t(d.panchang.nakshatra.name), t(d.panchang.moon.phaseName)].join(' · ')}</Txt>
-        <Txt v="small" tone="text2">{t('Sunrise {a}, sunset {b}', { a: time(d.panchang.sunrise), b: time(d.panchang.sunset) })}</Txt>
+        <Txt v="small" tone="text2">{t('Sunrise {a}, sunset {b}', { a: time(d.panchang.sunrise, d.location.timezone), b: time(d.panchang.sunset, d.location.timezone) })}</Txt>
         {d.festivalsToday.map((f) => <Txt key={f.key} bold>{t(f.name)}</Txt>)}
         {d.briefing.sections.slice(0, 3).map((s) => <Card key={s.key}><Txt bold>{t(s.title)}</Txt><Txt>{t(s.body)}</Txt></Card>)}
         <Card><Txt v="label" tone="text3">{t('Something to think about')}</Txt><Txt>{t(d.briefing.reflectionPrompt)}</Txt></Card>

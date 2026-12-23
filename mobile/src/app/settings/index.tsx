@@ -25,7 +25,7 @@ export default function Settings() {
         <Txt v="label" tone="text2">{t('Language')}</Txt>
         <Segmented label={t('Language')} value={lang} onChange={language} options={[{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिन्दी' }]} />
         <Txt v="label" tone="text2">{t('Look')}</Txt>
-        <Segmented label={t('Look')} value={p.scheme ?? 'system'} onChange={(scheme) => setPrefs({ scheme })} options={[{ value: 'system', label: t('Like my phone') }, { value: 'dark', label: t('Dark') }, { value: 'light', label: t('Light') }]} />
+        <Segmented label={t('Look')} value={p.scheme ?? 'dark'} onChange={(scheme) => setPrefs({ scheme })} options={[{ value: 'system', label: t('Like my phone') }, { value: 'dark', label: t('Dark') }, { value: 'light', label: t('Light') }]} />
         {astrology ? <Check testID="astrology-on" checked={p.astrology ?? !!me?.hasBirthProfile} onChange={(v) => { setPrefs({ astrology: v }); if (v) router.push('/astro'); }} label={t('Show astrology')} note={t('An optional extra. Off, it is nowhere in the app.')} /> : null}
       </Section>
       <Section title={t('You')}><View>

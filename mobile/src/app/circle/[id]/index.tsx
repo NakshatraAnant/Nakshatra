@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { get, post, qs } from '@/api/client';
@@ -22,7 +22,10 @@ export default function CircleScreen() {
   const { c } = useTheme();
   const params = useLocalSearchParams<{ id: string; tab?: string }>();
   const id = params.id;
-  const [tab, setTab] = useState<Tab>((['talk', 'events', 'people'] as const).find((x) => x === params.tab) ?? 'now');
+  const asked = (['talk', 'events', 'people'] as const).find((x) => x === params.tab);
+  const [tab, setTab] = useState<Tab>(asked ?? 'now');
+  // A link or a notification can ask for another part while this circle is already open.
+  useEffect(() => { if (asked) setTab(asked); }, [asked]);
   const [channel, setChannel] = useState<Channel | null>(null);
   const q = useQuery({ queryKey: ['circle', id], queryFn: () => get<Circle>(`circles/${id}`) });
   const feed = useInfiniteQuery({

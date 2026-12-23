@@ -47,6 +47,8 @@
 25. **Sales listing, legal text and form answers** live in `store/`. The legal text is copied from the website's pages.
 26. **Usage counting now follows the person's choice.** The setting existed, but the server ignored it. A "no" is respected everywhere, and members who use the app are not counted until they say yes. Website-only members are counted as before, because the website never asked them; ask the lawyer whether it should.
 27. **In a shared game, two people who blocked each other appear as "Player" to each other.** Scores stay, names do not.
+28. **The app is dark until someone picks another look.** Deep indigo is the brand's own ground. Settings offers Dark, Light and Like my phone, and now shows Dark as the one in use.
+29. **Something taken down or no longer shared leaves the screen at once**, even if it was already open. Being offline still shows what was seen last.
 
 ## Where documents and code disagree
 

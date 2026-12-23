@@ -68,11 +68,11 @@ const JOURNEYS = {
     const game = (await asha.get(`play/sessions?circleId=${circle.id}`)).sessions[0].id;
     await kabir.post(`play/sessions/${game}/join`, {});
     const other = player(kabir, game);
-    await play('3b-first-rounds', see('game-start'), seeText('Start with 2 players'), tap('game-start'), see('round'), tap('option', 0), seeText('2 of 6.*'), tap('option', 0), seeText('3 of 6.*'));
+    await play('3b-first-rounds', see('game-start'), seeText('Start with 2 players'), tap('game-start'), see('round'), tap('option', 0), seeText('Round 2 of 6.*'), tap('option', 0), seeText('Round 3 of 6.*'));
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); stopApp(); await sleep(4000);
     check((await asha.get(`play/sessions/${game}`)).session.status === 'active', 'the game waits when a phone loses its connection and closes');
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); await sleep(8000);
-    await play('3c-return', reopen, see('home', 40000), tap('session'), see('round', 40000), ...[3, 4, 5, 6].flatMap((r) => [seeText(`${r} of 6.*`), tap('option', 0)]), see('game-summary'));
+    await play('3c-return', reopen, see('home', 40000), tap('session'), see('round', 40000), ...[3, 4, 5, 6].flatMap((r) => [seeText(`Round ${r} of 6.*`), tap('option', 0)]), see('game-summary'));
     await other.stop();
     check((await kabir.get(`play/sessions/${game}`)).session.status === 'completed', 'the game finished for both players');
     await play('3d-rematch', tap('game-rematch'), see('game-start'));
@@ -140,10 +140,12 @@ const JOURNEYS = {
     const asha = await person('Asha').signUp({ answers: answersFor(ids, 1) });
     const { post } = await asha.post('posts', { kind: 'thought', body: 'Words that should disappear.', visibility: 'public' });
     const kabir = await person('Kabir').signUp();
+    adb('logcat', '-c');
     await play('7a-export', signIn(asha, PASSWORD), tap('profile'), tap('settings'), find('row-data'), tap('export'));
-    await until('the copy of the data is offered to the phone’s share sheet', () => /ChooserActivity|ResolverActivity/.test(adb('shell', 'dumpsys', 'activity', 'activities').split('\n').filter((l) => /ResumedActivity/.test(l)).join(' ')), 30000);
-    picture('7b-share-sheet');
-    adb('shell', 'input', 'keyevent', 'BACK');
+    await until('the copy of the data is offered to the phone’s share sheet', () => /START u\d+ .*act=android\.intent\.action\.CHOOSER/.test(adb('logcat', '-d')), 30000);
+    await sleep(2500); picture('7b-share-sheet');
+    // With only one app able to take the file, Android skips the list and hands it over at once: then there is nothing to close.
+    if (!screen().some((x) => x.id === 'delete-password')) adb('shell', 'input', 'keyevent', 'BACK');
     await play('7c-delete', type('delete-password', PASSWORD), find('delete-sure'), find('delete-account'), tap('confirm-yes'), see('start|opening', 40000));
     const again = await asha.signIn().then(() => 'signed in', (e) => e.status);
     check(again === 401, 'the deleted account can no longer sign in');

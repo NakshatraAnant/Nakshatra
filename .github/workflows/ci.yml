@@ -115,7 +115,7 @@ jobs:
           echo "::notice title=Backup drill::$said"
       - name: Start the production server on the restored copy
         run: |
-          export DATABASE_URL="$RESTORE_URL" NODE_ENV=production APP_SECRET=$(openssl rand -hex 32) APP_ORIGIN=https://restore.example MAIL_TRANSPORT=smtp SMTP_URL=smtp://127.0.0.1:2525 PORT=4000
+          export DATABASE_URL="$RESTORE_URL" NODE_ENV=production APP_SECRET=$(openssl rand -hex 32) APP_ORIGIN=https://restore.example MAIL_TRANSPORT=smtp SMTP_URL=smtp://127.0.0.1:2525 PORT=4000 PAYMENT_PROVIDER=none
           node dist/server/main.js > server.log 2>&1 &
           for _ in $(seq 40); do curl -sf http://127.0.0.1:4000/api/health && exit 0; sleep 1; done
           echo "::error::$(tail -c 1500 server.log | tr '\n' ' ')"; exit 1

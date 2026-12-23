@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PASSWORD } from './people.mjs';
-import { APP, OUT, adb, picture, play, screen, signIn, sleep, stopApp } from './phone.mjs';
+import { APP, OUT, adb, find, picture, play, screen, see, signIn, sleep, stopApp, tap } from './phone.mjs';
 import { prepare, screens } from './world.mjs';
 
 const look = process.argv[2] ?? 'en-dark';
@@ -38,20 +38,24 @@ async function walk(list) {
     if (path.includes('undefined')) { report.push(`${name}: no data to show`); continue; }
     adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `'nakshatra-dev://${path}'`, APP);
     await sleep(2200);
-    picture(`${look}-${name}`);
+    const first = picture(`${look}-${name}`);
     measure(name);
     adb('shell', 'input', 'swipe', '540', '1750', '540', '550', '350');
     await sleep(500);
-    picture(`${look}-${name}-2`);
+    picture(`${look}-${name}-2`, first);
   }
 }
 
 adb('shell', 'pm', 'clear', APP); dress();
 await play(`${look}-open`, '- launchApp', '- extendedWaitUntil:\n    visible:\n      id: "opening"\n    timeout: 60000', '- tapOn:\n    id: "opening-skip"');
-await walk(OUTSIDE);
-await play(`${look}-signin`, signIn({ email: w.emails[0] }, PASSWORD));
+await play(`${look}-signed-in`, signIn({ email: w.emails[0] }, PASSWORD));
 dress(); await sleep(2500);
+// The app is dark unless someone picks another look, and keeps that choice after signing out.
+if (scheme === 'light') await play(`${look}-choice`, tap('profile'), tap('settings'), find('seg-light'));
 await walk(INSIDE);
+adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', "'nakshatra-dev://settings'", APP);
+await play(`${look}-signed-out`, find('sign-out'), tap('confirm-yes'), see('opening|start', 40000));
+await walk(OUTSIDE);
 
 const starts = [];
 for (let i = 0; i < 6; i++) { stopApp(); await sleep(1500); starts.push(Number(/TotalTime: (\d+)/.exec(adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`))?.[1])); await sleep(3000); }

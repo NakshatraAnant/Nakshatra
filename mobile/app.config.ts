@@ -74,6 +74,7 @@ const config: ExpoConfig = {
     ['expo-image-picker', { photosPermission: 'Nakshatra opens only the photos you pick.', cameraPermission: false, microphonePermission: false }],
     ['expo-build-properties', { android: { usesCleartextTraffic: dev, enableMinifyInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: true, buildArchs: ['armeabi-v7a', 'arm64-v8a', 'x86_64'] } }],
     ['expo-local-authentication', { faceIDPermission: 'Nakshatra uses this to unlock your journal.' }],
+    ['expo-navigation-bar', { enforceContrast: false }],
     'expo-font', 'expo-image', 'expo-localization', 'expo-sharing', 'expo-status-bar',
     './plugins/withReleaseSigning.js',
   ],

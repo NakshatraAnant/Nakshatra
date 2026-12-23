@@ -26,7 +26,7 @@ export default function DataAndDeletion() {
     <Screen title={t('Your data')} testID="data">
       <Section title={t('Take a copy')}>
         <Txt tone="text2">{t('Everything you made and everything we keep about you, in one file. It includes your journal and your pen name, so keep it somewhere private.')}</Txt>
-        {copy.error ? <Notice tone="danger">{errorText(copy.error, t)}</Notice> : copy.isSuccess ? <Notice tone="success">{t('Your copy was made.')}</Notice> : null}
+        {copy.error ? <Notice tone="danger">{errorText(copy.error, t)}</Notice> : copy.isSuccess ? <Notice tone="success">{t('Your copy was made. If you did not choose where to keep it, make it again.')}</Notice> : null}
         <Btn testID="export" kind="secondary" icon="download" title={t('Make my copy')} busy={copy.isPending} onPress={() => copy.mutate()} />
       </Section>
       <Section title={t('Delete my account')}>

@@ -52,7 +52,7 @@ export function IconBtn({ name, label, onPress, tone = 'text', badge, testID, di
   return (
     <Pressable testID={testID} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} onPress={onPress} style={({ pressed }) => [s.iconBtn, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}>
       <Icon name={name} color={c[tone]} />
-      {badge ? <View style={[s.dot, { backgroundColor: c.accent }]}><Text style={{ color: c.accentInk, fontSize: 11, lineHeight: 15, fontWeight: '700' }}>{badge > 9 ? '9+' : badge}</Text></View> : null}
+      {badge ? <View style={[s.dot, { backgroundColor: c.accent }]}><Text maxFontSizeMultiplier={1.15} style={{ color: c.accentInk, fontSize: 11, lineHeight: 15, fontWeight: '700' }}>{badge > 9 ? '9+' : badge}</Text></View> : null}
     </Pressable>
   );
 }
@@ -73,10 +73,10 @@ export function Chip({ label, on, onPress, testID, role = 'button' }: { label: s
 }
 export const Wrap = ({ children, gap = space.s }: { children: ReactNode; gap?: number }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>{children}</View>;
 
-export function Check({ checked, onChange, label, note, testID }: { checked: boolean; onChange: (v: boolean) => void; label: string; note?: string; testID?: string }) {
+export function Check({ checked, onChange, label, note, testID, always }: { checked: boolean; /** On, and not a choice. */ always?: boolean; onChange: (v: boolean) => void; label: string; note?: string; testID?: string }) {
   const { c } = useTheme();
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityHint={note} accessibilityState={{ checked }} onPress={() => onChange(!checked)} style={s.checkRow}>
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityHint={note} accessibilityState={{ checked, disabled: !!always }} disabled={always} onPress={() => onChange(!checked)} style={s.checkRow}>
       <View style={[s.box, { borderColor: checked ? c.accent : c.text3, backgroundColor: checked ? c.accent : 'transparent' }]}>{checked ? <Icon name="check" size={16} color={c.accentInk} /> : null}</View>
       <View style={{ flex: 1 }}><Txt>{label}</Txt>{note ? <Txt v="small" tone="text3">{note}</Txt> : null}</View>
     </Pressable>
@@ -127,7 +127,7 @@ export function Row({ title, detail, icon, onPress, right, testID, danger, left 
     <>
       {left ?? (icon ? <Icon name={icon} color={danger ? c.danger : c.text2} /> : null)}
       <View style={{ flex: 1 }}><Txt tone={danger ? 'danger' : 'text'}>{title}</Txt>{detail ? <Txt v="small" tone="text3">{detail}</Txt> : null}</View>
-      {right ?? (onPress ? <Icon name="chevronRight" size={18} color={c.text3} /> : null)}
+      {right ? <View>{right}</View> : onPress ? <Icon name="chevronRight" size={18} color={c.text3} /> : null}
     </>
   );
   if (!onPress) return <View testID={testID} style={[s.row, { borderBottomColor: c.line }]}>{body}</View>;
@@ -197,9 +197,11 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
 
 interface Q<D> { data: D | undefined; error: unknown; isPending: boolean; isRefetching?: boolean; refetch: () => unknown }
 /** Loading, error, offline, empty and success, the same way on every screen. Saved content stays on screen while offline. */
+export const isGone = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 403);
 export function QueryView<D>({ q, empty, children }: { q: Q<D>; empty?: (d: D) => ReactNode; children: (d: D) => ReactNode }) {
   const t = useT();
-  if (q.data === undefined) return q.error ? <Failed error={q.error} retry={() => q.refetch()} /> : <Loading />;
+  // Taken down, or no longer shared: what was seen before must not stay on the screen.
+  if (q.data === undefined || isGone(q.error)) return q.error ? <Failed error={q.error} retry={() => q.refetch()} /> : <Loading />;
   const none = empty?.(q.data);
   return (
     <>

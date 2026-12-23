@@ -13,7 +13,12 @@ mkdirSync(OUT, { recursive: true });
 
 export const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6 });
 export const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
-export const picture = (name) => writeFileSync(join(OUT, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }));
+export function picture(name, unless) {
+  const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 });
+  // A second picture of a page that does not scroll would show nothing new.
+  if (!unless?.equals(png)) writeFileSync(join(OUT, `${name}.png`), png);
+  return png;
+}
 
 /** Every text now on the screen, with the id it carries. Labels read out by TalkBack count too. */
 export function screen() {
